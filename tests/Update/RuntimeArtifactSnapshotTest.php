@@ -181,7 +181,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('A later corrupted artifact must block all artifact restoration.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('altered backup pour build', $error->getMessage());
+                self::assertStringContainsString('altered backup for build', $error->getMessage());
                 self::assertSame('mutated dependency', file_get_contents($component.'/node_modules/current.js'));
                 self::assertSame('mutated build', file_get_contents($component.'/build/index.html'));
             }
@@ -216,7 +216,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Modified checkpoint directory mode must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('altered backup pour build', $error->getMessage());
+                self::assertStringContainsString('altered backup for build', $error->getMessage());
                 self::assertSame(0777, fileperms($component.'/build') & 0777);
             }
         } finally {
@@ -424,7 +424,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('A replaced symbolic link must invalidate the checkpoint.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('altered backup pour vendor', $error->getMessage());
+                self::assertStringContainsString('altered backup for vendor', $error->getMessage());
                 self::assertSame('keep current', file_get_contents($vendor.'/dependency.php'));
             }
         } finally {
