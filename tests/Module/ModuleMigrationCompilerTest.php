@@ -42,7 +42,7 @@ PHP);
             $lint->run();
             self::assertTrue($lint->isSuccessful(), $lint->getOutput().$lint->getErrorOutput());
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Version Doctrine déjà présente');
+            $this->expectExceptionMessage('Doctrine version already exists');
             $compiler->compile($root, [$entry]);
         } finally {
             foreach (glob($root.'/migrations/*') ?: [] as $path) {

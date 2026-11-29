@@ -57,3 +57,5 @@ Les tests vérifient un refus sans déclencher Composer ni créer de
 checkpoint. Les projets de test isolés dépourvus de manifeste conservent
 leur fonctionnement historique. Le CT final vérifiera le refus depuis
 la CLI sur un projet réellement installé.
+
+Les diagnostics techniques du catalogue et du registre de migrations sont en anglais (ADR 0012). Les versions réservées, le format du registre et les contrôles de collision ne changent pas.

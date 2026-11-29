@@ -196,7 +196,7 @@ final class ComposerModulePlannerTest extends TestCase
         rmdir($this->workspace.'/modules/my-base/Migration');
         symlink($this->workspace.'/vendor/composer', $this->workspace.'/modules/my-base/Migration');
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Répertoire Migration invalide');
+        $this->expectExceptionMessage('Invalid Migration directory');
         (new \SymSvel\Tooling\Module\ComposerModuleMigrationCatalog())->discover($this->workspace);
     }
 

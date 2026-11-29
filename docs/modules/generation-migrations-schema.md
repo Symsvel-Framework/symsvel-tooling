@@ -191,3 +191,7 @@ Avant reprise du Setup, vérifier la présence d'un journal `.symsvel/migration-
 **Incident corrigé :** Admins et Users ont initialement créé deux fichiers `Version20261117000001.php`, alors qu'ils ajoutent `language` sur des tables distinctes. Admins conserve `Version20261117000001` ; Users utilise `Version20261117000002`. La rectification Users intervient avant validation du CT de développement et exige la reprise sécurisée d'un éventuel projet dont la version aurait été enregistrée.
 
 **Détection avant compilation :** `ModuleMigrationDiff::compare()` refuse désormais deux migrations de modules avec la même version, avant l'écriture des fichiers compilés. Le test `ModuleMigrationVersionCollisionTest` protège ce contrôle et vérifie l'unicité des entrées du registre. La CI doit passer au vert puis l'utilisateur doit valider un nouveau CT MySQL ; la cause exacte du premier échec reste à confirmer sur le projet.
+
+## Diagnostics techniques (ADR 0012)
+
+Les catalogues de migrations, la comparaison des sources, le registre, le compilateur Doctrine, la résolution du Setup initial et la validation des migrations compilées émettent leurs erreurs techniques en anglais. Les migrations générées, les identifiants, les empreintes, les règles de collision et les protections des chemins restent inchangés. La génération de schéma, la récupération et la désinstallation sont traitées séparément.

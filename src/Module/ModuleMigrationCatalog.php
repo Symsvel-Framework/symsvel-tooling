@@ -27,7 +27,7 @@ final class ModuleMigrationCatalog
                 continue;
             }
             if (!is_dir($directory) || is_link($directory)) {
-                throw new \InvalidArgumentException('Répertoire Migration invalide : '.$slug);
+                throw new \InvalidArgumentException('Invalid Migration directory: '.$slug);
             }
             $files = [];
             foreach (new \DirectoryIterator($directory) as $entry) {
@@ -35,7 +35,7 @@ final class ModuleMigrationCatalog
                     continue;
                 }
                 if ($entry->isLink() || !$entry->isFile() || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]*\.php$/', $entry->getFilename())) {
-                    throw new \InvalidArgumentException('Source de migration invalide : '.$slug.'/'.$entry->getFilename());
+                    throw new \InvalidArgumentException('Invalid migration source: '.$slug.'/'.$entry->getFilename());
                 }
                 $files[$entry->getFilename()] = $entry->getPathname();
             }
@@ -43,7 +43,7 @@ final class ModuleMigrationCatalog
             foreach ($files as $name => $path) {
                 $hash = hash_file('sha256', $path);
                 if ($hash === false) {
-                    throw new \RuntimeException('Lecture de migration impossible : '.$path);
+                    throw new \RuntimeException('Unable to read migration: '.$path);
                 }
                 $result[] = ['module' => $slug, 'name' => $name, 'path' => $path, 'sha256' => $hash];
             }

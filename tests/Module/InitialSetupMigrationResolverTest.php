@@ -111,7 +111,7 @@ PHP);
         }
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('symbolique interdit');
+            $this->expectExceptionMessage('Symlinked Doctrine directory refused');
             (new InitialSetupMigrationResolver())->resolve($this->root, $this->source, new ModuleMigrationCompiler());
         } finally {
             unlink($this->root.'/migrations');

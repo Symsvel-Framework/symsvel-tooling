@@ -21,19 +21,19 @@ final class ModuleMigrationCompiler
         }
         $directory = rtrim($backend, '/').'/migrations';
         if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-            throw new \RuntimeException('Impossible de créer le répertoire Doctrine.');
+            throw new \RuntimeException('Unable to create Doctrine directory.');
         }
         if (is_link($directory)) {
-            throw new \RuntimeException('Répertoire Doctrine symbolique interdit.');
+            throw new \RuntimeException('Symlinked Doctrine directory refused.');
         }
         // A source version is permanent. Never manufacture a new Doctrine version.
         if (count($sources) !== 1 || !preg_match('/^(Version[0-9]{14})\\.php$/D', $sources[0]['name'], $matches)) {
-            throw new \InvalidArgumentException('Une migration source VersionYYYYMMDDHHMMSS.php est requise par compilation.');
+            throw new \InvalidArgumentException('One VersionYYYYMMDDHHMMSS.php migration source is required per compilation.');
         }
         $version = $matches[1];
         $destination = $directory.'/'.$version.'.php';
         if (file_exists($destination) || is_link($destination)) {
-            throw new \RuntimeException('Version Doctrine déjà présente : '.$version);
+            throw new \RuntimeException('Doctrine version already exists: '.$version);
         }
         $up = [];
         $down = [];
@@ -42,10 +42,10 @@ final class ModuleMigrationCompiler
             $id = $source['module'].'/'.$source['name'];
             $body = file_get_contents($source['path']);
             if ($body === false) {
-                throw new \RuntimeException('Lecture de migration impossible : '.$id);
+                throw new \RuntimeException('Unable to read migration: '.$id);
             }
             if (!hash_equals($source['sha256'], hash('sha256', $body))) {
-                throw new \RuntimeException('Migration source modifiée pendant la compilation : '.$id);
+                throw new \RuntimeException('Migration source modified during compilation: '.$id);
             }
             $up[] = '        // '.$id."\n".$this->indent($this->extract($body, 'up', $id));
             array_unshift($down, '        // '.$id."\n".$this->indent($this->extract($body, 'down', $id)));
@@ -101,7 +101,7 @@ final class {$version} extends AbstractMigration
 PHP;
         $path = $directory.'/'.$version.'.php';
         if (is_link($path) || file_put_contents($path, $php, LOCK_EX) === false) {
-            throw new \RuntimeException('Écriture migration Doctrine impossible : '.$path);
+            throw new \RuntimeException('Unable to write Doctrine migration: '.$path);
         }
         return ['version' => 'DoctrineMigrations\\'.$version, 'path' => $path, 'entries' => $entries];
     }
@@ -141,7 +141,7 @@ PHP;
             }
             break;
         }
-        throw new \RuntimeException('Migration '.$id.' sans méthode '.$method.'().');
+        throw new \RuntimeException('Migration '.$id.' has no method '.$method.'().');
     }
 
     private function indent(string $body): string
