@@ -17,7 +17,7 @@ final class ModuleSchemaMigrationRenderer
     public function renderAlteration(object $tableDiff, string $version): string
     {
         if (!preg_match('/^Version[0-9]{14}$/D', $version)) {
-            throw new \InvalidArgumentException('Version de migration invalide.');
+            throw new \InvalidArgumentException('Invalid migration version.');
         }
         $old = $tableDiff->getOldTable();
         $name = $old->getName();
@@ -30,7 +30,7 @@ final class ModuleSchemaMigrationRenderer
         }
         foreach ($tableDiff->getDroppedIndexes() as $index) {
             if ($index->getFlags() !== [] || $this->meaningfulIndexOptions($index) !== []) {
-                throw new \DomainException('Options d’index non prises en charge.');
+                throw new \DomainException('Unsupported index options.');
             }
             $up[] = '        $table->dropIndex('.var_export($index->getName(), true).');';
             $down[] = $this->indexStatement($index);
@@ -43,7 +43,7 @@ final class ModuleSchemaMigrationRenderer
             $oldColumn = $columnDiff->getOldColumn();
             $newColumn = $columnDiff->getNewColumn();
             if ($oldColumn->getName() !== $newColumn->getName()) {
-                throw new \DomainException('Renommage de colonne non pris en charge.');
+                throw new \DomainException('Unsupported column rename.');
             }
             $up[] = $this->changeColumnStatement($newColumn);
             $down[] = $this->changeColumnStatement($oldColumn);
@@ -67,14 +67,14 @@ final class ModuleSchemaMigrationRenderer
                 $options['scale'] = $column->getScale();
             }
             if ($column->getDefault() !== null && !is_scalar($column->getDefault())) {
-                throw new \DomainException('Valeur par défaut non représentable.');
+                throw new \DomainException('Default value cannot be represented.');
             }
             $up[] = '        $table->addColumn('.var_export($column->getName(), true).', '.var_export($type, true).', '.var_export($options, true).');';
             $down[] = '        $table->dropColumn('.var_export($column->getName(), true).');';
         }
         foreach ($tableDiff->getAddedIndexes() as $index) {
             if ($index->getFlags() !== [] || $this->meaningfulIndexOptions($index) !== []) {
-                throw new \DomainException('Options d’index non prises en charge.');
+                throw new \DomainException('Unsupported index options.');
             }
             $method = $index->isUnique() ? 'addUniqueIndex' : 'addIndex';
             $up[] = '        $table->'.$method.'('.var_export($index->getColumns(), true).', '.var_export($index->getName(), true).');';
@@ -85,7 +85,7 @@ final class ModuleSchemaMigrationRenderer
             $down[] = '        $table->removeForeignKey('.var_export($foreignKey->getName(), true).');';
         }
         if (count($up) === 1) {
-            throw new \DomainException('Modification de table vide.');
+            throw new \DomainException('Empty table modification.');
         }
         $down = array_reverse($down);
         array_unshift($down, '        $table = $schema->getTable('.var_export($name, true).');');
@@ -108,7 +108,7 @@ final class ModuleSchemaMigrationRenderer
             }
         }
         if ($column->getDefault() !== null && !is_scalar($column->getDefault())) {
-            throw new \DomainException('Valeur par défaut non représentable.');
+            throw new \DomainException('Default value cannot be represented.');
         }
         return '        $table->addColumn('.var_export($column->getName(), true).', '.var_export($type, true).', '.var_export($options, true).');';
     }
@@ -129,7 +129,7 @@ final class ModuleSchemaMigrationRenderer
             }
         }
         if ($column->getDefault() !== null && !is_scalar($column->getDefault())) {
-            throw new \DomainException('Valeur par défaut non représentable.');
+            throw new \DomainException('Default value cannot be represented.');
         }
         $optionsCode = var_export($options, true);
         $optionsCode = 'array ('."\n".'  '.var_export('type', true).' => \\Doctrine\\DBAL\\Types\\Type::getType('.var_export($type, true).'),'."\n".substr($optionsCode, strlen('array ('));
@@ -183,7 +183,7 @@ final class ModuleSchemaMigrationRenderer
         };
         $create = $this->render($diff, $version);
         if (!preg_match('~public function up\\(Schema \\$schema\\): void\\s*\\{(.*?)\\}\\s*public function down\\(Schema \\$schema\\): void\\s*\\{(.*?)\\}~s', $create, $matches)) {
-            throw new \DomainException('Migration de suppression de table non représentable.');
+            throw new \DomainException('Table removal migration cannot be represented.');
         }
         return $this->template($version, trim($matches[2], "\n"), trim($matches[1], "\n"));
     }
@@ -218,22 +218,22 @@ PHP;
     public function render(object $diff, string $version): string
     {
         if (!preg_match('/^Version[0-9]{14}$/D', $version)) {
-            throw new \InvalidArgumentException('Version de migration invalide.');
+            throw new \InvalidArgumentException('Invalid migration version.');
         }
         (new ModuleSchemaDiffGuard())->assertSupported($diff);
         $tables = $diff->getCreatedTables();
         if ($tables === []) {
-            throw new \DomainException('Aucune table à créer.');
+            throw new \DomainException('No tables to create.');
         }
 
         $up = [];
         $down = [];
         foreach ($tables as $table) {
             if (!$table instanceof \Doctrine\DBAL\Schema\Table) {
-                throw new \DomainException('Table DBAL invalide.');
+                throw new \DomainException('Invalid DBAL table.');
             }
             if ($table->getForeignKeys() !== []) {
-                throw new \DomainException('Clés étrangères non prises en charge : '.$table->getName());
+                throw new \DomainException('Unsupported foreign keys: '.$table->getName());
             }
             $name = var_export($table->getName(), true);
             $up[] = '        $table = $schema->createTable('.$name.');';
@@ -257,7 +257,7 @@ PHP;
                 }
                 $default = $column->getDefault();
                 if ($default !== null && !is_scalar($default)) {
-                    throw new \DomainException('Valeur par défaut non représentable : '.$column->getName());
+                    throw new \DomainException('Default value cannot be represented: '.$column->getName());
                 }
                 $up[] = '        $table->addColumn('.var_export($column->getName(), true).', '.var_export($type, true).', '.var_export($options, true).');';
             }
@@ -270,7 +270,7 @@ PHP;
                     continue;
                 }
                 if ($index->getFlags() !== [] || $this->meaningfulIndexOptions($index) !== []) {
-                    throw new \DomainException('Options d’index non prises en charge : '.$index->getName());
+                    throw new \DomainException('Unsupported index options: '.$index->getName());
                 }
                 $method = $index->isUnique() ? 'addUniqueIndex' : 'addIndex';
                 $up[] = '        $table->'.$method.'('.var_export($index->getColumns(), true).', '.var_export($index->getName(), true).');';

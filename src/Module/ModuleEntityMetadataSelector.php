@@ -19,16 +19,16 @@ final class ModuleEntityMetadataSelector
     {
         $root = realpath(rtrim($module['path'], '/').'/back/src/Entity');
         if ($root === false || !is_dir($root)) {
-            throw new \RuntimeException('Répertoire Entity du module introuvable.');
+            throw new \RuntimeException('Module Entity directory not found.');
         }
         $selected = [];
         foreach ($metadata as $mapping) {
             if (!method_exists($mapping, 'getReflectionClass')) {
-                throw new \InvalidArgumentException('Métadonnées ORM invalides.');
+                throw new \InvalidArgumentException('Invalid ORM metadata.');
             }
             $reflection = $mapping->getReflectionClass();
             if (!$reflection instanceof \ReflectionClass) {
-                throw new \InvalidArgumentException('Classe ORM non résolue.');
+                throw new \InvalidArgumentException('Unresolved ORM class.');
             }
             $file = $reflection->getFileName();
             $canonical = $file === false ? false : realpath($file);

@@ -46,7 +46,7 @@ final class ModuleMigrationSourceWriterTest extends TestCase
             $writer->write($this->root, 'replacement', $time);
             self::fail('A timestamp collision must fail.');
         } catch (\RuntimeException $exception) {
-            self::assertStringContainsString('déjà présente', $exception->getMessage());
+            self::assertStringContainsString('Migration already exists or file inaccessible', $exception->getMessage());
         }
         self::assertSame("<?php\n// source\n", file_get_contents($path));
     }

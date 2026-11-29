@@ -25,7 +25,7 @@ final class ModuleSchemaComparator
     public function compare(object $connection, object $desiredSchema, array $modules, string $slug): array
     {
         if (!isset($modules[$slug])) {
-            throw new \DomainException('Module absent du registre : '.$slug);
+            throw new \DomainException('Module missing from registry: '.$slug);
         }
         $schemaManager = $connection->createSchemaManager();
         $databaseSchema = $schemaManager->introspectSchema();
@@ -61,7 +61,7 @@ final class ModuleSchemaComparator
             foreach ($table->getForeignKeys() as $foreignKey) {
                 if (isset($targets[$foreignKey->getForeignTableName()])) {
                     throw new \DomainException(sprintf(
-                        'Clé étrangère entrante depuis une table externe : %s -> %s.',
+                        'Incoming foreign key from external table: %s -> %s.',
                         $table->getName(),
                         $foreignKey->getForeignTableName(),
                     ));
@@ -79,7 +79,7 @@ final class ModuleSchemaComparator
             foreach ($table->getForeignKeys() as $foreignKey) {
                 $target = $foreignKey->getForeignTableName();
                 if (!isset($local[$target]) && !isset($available[$target])) {
-                    throw new \DomainException('Table référencée absente de la base : '.$target);
+                    throw new \DomainException('Referenced table missing from database: '.$target);
                 }
             }
         }

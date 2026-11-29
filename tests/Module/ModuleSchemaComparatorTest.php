@@ -49,7 +49,7 @@ final class ModuleSchemaComparatorTest extends TestCase
     {
         $manager = new ComparatorFakeManager(new ComparatorFakeSchema(['orders', 'users'], ['users' => ['orders']]));
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('Clé étrangère entrante');
+        $this->expectExceptionMessage('Incoming foreign key from external table');
         try {
             (new ModuleSchemaComparator())->compare(new ComparatorFakeConnection($manager), new ComparatorFakeSchema(['orders']), [
                 'orders' => ['manifest' => ['tables' => ['orders']]],
@@ -64,7 +64,7 @@ final class ModuleSchemaComparatorTest extends TestCase
     {
         $manager = new ComparatorFakeManager(new ComparatorFakeSchema(['orders', 'users'], ['users' => ['orders']]));
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('Clé étrangère entrante');
+        $this->expectExceptionMessage('Incoming foreign key from external table');
         (new ModuleSchemaComparator())->compare(new ComparatorFakeConnection($manager), new ComparatorFakeSchema([]), [
             'orders' => ['manifest' => ['tables' => ['orders']]],
             'users' => ['manifest' => ['tables' => ['users']]],
@@ -75,7 +75,7 @@ final class ModuleSchemaComparatorTest extends TestCase
     {
         $manager = new ComparatorFakeManager(new ComparatorFakeSchema(['orders']));
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('absente de la base');
+        $this->expectExceptionMessage('Referenced table missing from database');
         try {
             (new ModuleSchemaComparator())->compare(new ComparatorFakeConnection($manager), new ComparatorFakeSchema(['orders'], ['orders' => ['users']]), [
                 'orders' => ['manifest' => ['tables' => ['orders']]],

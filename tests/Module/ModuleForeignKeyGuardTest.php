@@ -14,13 +14,13 @@ final class ModuleForeignKeyGuardTest extends TestCase
     public function testRejectsUnknownTarget(): void
     {
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('table non déclarée');
+        $this->expectExceptionMessage('Foreign key to an undeclared table');
         (new ModuleForeignKeyGuard())->assertDeclaredTargets($this->schema('orders', 'missing'), $this->modules(), 'orders');
     }
     public function testRejectsForeignSource(): void
     {
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('source étrangère');
+        $this->expectExceptionMessage('Source table outside module');
         (new ModuleForeignKeyGuard())->assertDeclaredTargets($this->schema('users', 'orders'), $this->modules(), 'orders');
     }
     private function modules(): array

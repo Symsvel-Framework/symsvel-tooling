@@ -38,7 +38,7 @@ final class ModuleSchemaScopeTest extends TestCase
     public function testRefusesOrmTableNotOwnedByModule(): void
     {
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('Table ORM non déclarée');
+        $this->expectExceptionMessage('ORM table not declared by this module');
         (new ModuleSchemaScope())->restrict(
             new FakeSchema(['users']),
             new FakeSchema(['catalogue_items', 'users']),

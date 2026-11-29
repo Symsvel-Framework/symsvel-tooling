@@ -21,7 +21,7 @@ final class ModuleTableOwnershipGuardTest extends TestCase
     public function testRejectsConflictingDeclarations(): void
     {
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('déclarée par plusieurs modules');
+        $this->expectExceptionMessage('declared by multiple modules');
         (new ModuleTableOwnershipGuard())->assertExclusive([
             'catalogue' => ['manifest' => ['tables' => ['shared']]],
             'users' => ['manifest' => ['tables' => ['shared']]],
@@ -31,7 +31,7 @@ final class ModuleTableOwnershipGuardTest extends TestCase
     public function testRejectsUndeclaredTargetTable(): void
     {
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('non attribuée exclusivement');
+        $this->expectExceptionMessage('not exclusively assigned to module');
         (new ModuleTableOwnershipGuard())->assertExclusive([
             'catalogue' => ['manifest' => ['tables' => ['catalogue_items']]],
         ], 'catalogue', ['catalogue_tags']);
