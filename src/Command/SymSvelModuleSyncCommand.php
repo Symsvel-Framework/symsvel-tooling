@@ -50,7 +50,7 @@ final class SymSvelModuleSyncCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $source = $input->getOption('source');
         if (!in_array($source, ['local', 'composer'], true)) {
-            $io->error('Source invalide : utilisez local ou composer.');
+            $io->error('Invalid source: use local or composer.');
             return Command::INVALID;
         }
         if ($source === 'composer') {
@@ -69,7 +69,7 @@ final class SymSvelModuleSyncCommand extends Command
                 $path = $this->composerWriter->write($this->projectDir);
                 // Runs as the CLI owner, not as the PHP-FPM runtime user.
                 $this->domainPublisher->publish($this->projectDir);
-                $io->success(sprintf('Inventaire Composer et carte des Bundles publiés : %s. Routes locales : %d écrites, %d supprimées, %d externes préservées. Svelte : %d écrits, %d supprimés. Aucun Bundle activé.', $path, $routes['written'], $routes['removed'], $routes['external'], $svelte['written'], $svelte['removed']));
+                $io->success(sprintf('Composer inventory and Bundle map published: %s. Local routes: %d written, %d removed, %d external routes preserved. Svelte: %d written, %d removed. No Bundle activated.', $path, $routes['written'], $routes['removed'], $routes['external'], $svelte['written'], $svelte['removed']));
                 return Command::SUCCESS;
             } catch (\Throwable $exception) {
                 $io->error($exception->getMessage());
@@ -79,7 +79,7 @@ final class SymSvelModuleSyncCommand extends Command
         $workspace = $input->getOption('workspace');
         if ($workspace === null) {
             if (basename(rtrim($this->projectDir, '/')) !== 'backend') {
-                $io->error('Indiquez --workspace ou lancez depuis backend/.');
+                $io->error('Specify --workspace or run from backend/.');
                 return Command::INVALID;
             }
             $workspace = dirname($this->projectDir);
@@ -87,7 +87,7 @@ final class SymSvelModuleSyncCommand extends Command
         try {
             $this->bundleWriter->write((string) $workspace);
             $path = $this->writer->write((string) $workspace);
-            $io->success('Inventaire et carte des Bundles publiés : '.$path);
+            $io->success('Inventory and Bundle map published: '.$path);
             return Command::SUCCESS;
         } catch (\Throwable $exception) {
             $io->error($exception->getMessage());

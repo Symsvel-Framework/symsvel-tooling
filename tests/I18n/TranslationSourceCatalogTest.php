@@ -43,6 +43,28 @@ final class TranslationSourceCatalogTest extends TestCase
         }
     }
 
+    public function testNativeBilingualQualificationDoesNotChangeProjectCollection(): void
+    {
+        $catalog = new TranslationSourceCatalog();
+        $entry = ['scope' => 'bo', 'module' => 'system', 'key' => 'page'];
+        $english = $entry + ['language' => 'en', 'value' => 'Page {current} of {total}'];
+        $french = $entry + ['language' => 'fr', 'value' => 'Page {current} sur {total}'];
+        self::assertSame(1, $catalog->assertNativeBilingual(['schema' => 1, 'entries' => [$english, $french]]));
+        foreach ([
+            [[], 'No native translation keys'],
+            [[$english], 'missing or empty fr'],
+            [[$english, array_replace($french, ['value' => ' '])], 'missing or empty fr'],
+            [[$english, array_replace($french, ['value' => 'Page {current}'])], 'placeholder mismatch'],
+        ] as [$entries, $message]) {
+            try {
+                $catalog->assertNativeBilingual(['schema' => 1, 'entries' => $entries]);
+                self::fail('Incomplete native dictionary must fail qualification.');
+            } catch (\RuntimeException $exception) {
+                self::assertStringContainsString($message, $exception->getMessage());
+            }
+        }
+    }
+
     public function testRejectsAmbiguousFlattenedKeysAndJsonArrays(): void
     {
         $root = sys_get_temp_dir().'/symsvel-source-invalid-'.bin2hex(random_bytes(6));
