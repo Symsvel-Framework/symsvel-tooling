@@ -135,3 +135,7 @@ Les fichiers ordinaires nommés exactement `.DS_Store` sont exclus des copies et
 ### Enregistrement de la commande de nettoyage
 
 `symsvel:cleanup` est explicitement enregistrée dans `SymSvelToolingBundle`, comme les autres commandes de maintenance. Elle est disponible dans le conteneur local qui charge Tooling (`dev`), après mise à jour du package et recompilation du cache. Le test de régression charge les déclarations réelles du bundle, compile la définition de la commande et exécute le nettoyage d'un checkpoint jetable inscrit au registre. Le périmètre de suppression ne change pas.
+
+## Technical diagnostics (ADR 0012)
+
+Composer transaction, manifest snapshot and migration execution diagnostics are emitted in English. Existing transaction manifests, fingerprints, backup validation, restoration steps, migration journals and exit statuses remain unchanged. When a verified global database checkpoint supersedes an interrupted migration warning, the transaction runner recognizes both the English warning and the historical French warning emitted by older Tooling versions. It does not suppress that warning without the existing verified restoration conditions. Regression tests continue to verify rollback, refusal of unsafe paths and incomplete recovery.

@@ -44,10 +44,10 @@ final class ComposerTransactionRunner
     public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null): void
     {
         if (!in_array($arguments[0] ?? '', ['require', 'update', 'remove'], true)) {
-            throw new \InvalidArgumentException('Opération Composer non prise en charge.');
+            throw new \InvalidArgumentException('Unsupported Composer operation.');
         }
         if ($bootstrap && ($arguments[0] !== 'require' || count($arguments) < 2)) {
-            throw new \InvalidArgumentException('Bootstrap réservé à l’installation de modules natifs.');
+            throw new \InvalidArgumentException('Bootstrap is restricted to native module installation.');
         }
         foreach ($arguments as $argument) {
             if (in_array($argument, ['--no-scripts', '--no-plugins', '--working-dir', '-d'], true)
@@ -55,7 +55,7 @@ final class ComposerTransactionRunner
                 throw new \InvalidArgumentException('Option Composer incompatible avec la transaction : '.$argument);
             }
         }
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         if ($backUpdate !== null && ($bootstrap || $arguments[0] !== 'update' || $backUpdate->backend !== $backend)) {
             throw new \InvalidArgumentException('Plan natif Back incompatible avec la transaction.');
         }
@@ -68,25 +68,25 @@ final class ComposerTransactionRunner
             }
             $manifest = $backend.'/config/symsvel-native-modules.json';
             if (!is_file($manifest) || is_link($manifest)) {
-                throw new \RuntimeException('Manifeste des modules natifs introuvable.');
+                throw new \RuntimeException('Native module manifest not found.');
             }
             $configuration = json_decode((string) file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR);
             $allowed = $configuration['modules'] ?? null;
             if (($configuration['schema'] ?? null) !== 1 || !is_array($allowed) || !array_is_list($allowed)) {
-                throw new \RuntimeException('Manifeste des modules natifs invalide.');
+                throw new \RuntimeException('Invalid native module manifest.');
             }
             $componentModules = $configuration['components'] ?? [];
             if (!is_array($componentModules)) {
-                throw new \RuntimeException('Modules natifs de composants invalides.');
+                throw new \RuntimeException('Invalid native component modules.');
             }
             foreach ($componentModules as $component => $packages) {
                 if (!is_string($component) || !in_array($component, ['bo', 'app', 'front'], true)
                     || !is_array($packages) || !array_is_list($packages)) {
-                    throw new \RuntimeException('Modules natifs de composants invalides.');
+                    throw new \RuntimeException('Invalid native component modules.');
                 }
                 foreach ($packages as $componentPackage) {
                     if (!is_string($componentPackage) || !preg_match('~^symsvel-framework/module-[a-z][a-z0-9-]*$~D', $componentPackage)) {
-                        throw new \RuntimeException('Package natif de composant invalide.');
+                        throw new \RuntimeException('Invalid native component package.');
                     }
                 }
                 if (is_dir(dirname($backend).'/'.$component)) {
@@ -99,7 +99,7 @@ final class ComposerTransactionRunner
             }
             foreach ($packages as $requested) {
                 if (!is_string($requested) || str_starts_with($requested, '-')) {
-                    throw new \RuntimeException('Bootstrap : seules les contraintes de modules natifs sont autorisées.');
+                    throw new \RuntimeException('Bootstrap: only native module constraints are allowed.');
                 }
                 $package = explode(':', $requested, 2)[0];
                 if (!in_array($package, $allowed, true)) {
@@ -108,7 +108,7 @@ final class ComposerTransactionRunner
             }
         }
         if (!is_file($backend.'/composer.lock')) {
-            throw new \RuntimeException('composer.lock initial obligatoire pour garantir la restauration des dépendances.');
+            throw new \RuntimeException('An initial composer.lock is required to guarantee dependency restoration.');
         }
         $databaseUrl = $this->databaseUrl($backend);
         $databaseBackup = new WorkspaceDatabaseBackup();
@@ -138,7 +138,7 @@ final class ComposerTransactionRunner
                 $componentCheckpoint = $transaction.'/'.$component;
                 if (!is_dir($componentCheckpoint) && !mkdir($componentCheckpoint, 0700, true)
                     && !is_dir($componentCheckpoint)) {
-                    throw new \RuntimeException('Checkpoint runtime impossible : '.$component);
+                    throw new \RuntimeException('Unable to create runtime checkpoint: '.$component);
                 }
                 $runtime = new RuntimeArtifactSnapshot(
                     $directory,
@@ -154,7 +154,7 @@ final class ComposerTransactionRunner
             // entire checkpoint. A successful local return is already handled
             // inside RuntimeArtifactSnapshot::capture().
             throw new \RuntimeException(
-                'BACK / Snapshot initial incomplet : '.$failure->getMessage().'; opération Composer annulée avant exécution ; snapshot conservé : '.$transaction,
+                'BACK / Initial snapshot incomplete: '.$failure->getMessage().'; Composer operation cancelled before execution ; snapshot retained: '.$transaction,
                 0,
                 $failure,
             );
@@ -232,16 +232,16 @@ final class ComposerTransactionRunner
             }
             try {
                 if (!is_file($backend.'/composer.lock')) {
-                    throw new \RuntimeException('composer.lock initial absent après restauration.');
+                    throw new \RuntimeException('Initial composer.lock missing after restoration.');
                 }
                 $restoredFiles = $this->workspaceFiles($backend);
                 $changedFiles = array_keys(array_diff_assoc($restoredFiles, $initialFiles));
                 $changedFiles = array_unique(array_merge($changedFiles, array_keys(array_diff_key($initialFiles, $restoredFiles))));
                 if ($changedFiles !== []) {
-                    throw new \RuntimeException('Fichiers hors Composer modifiés : '.implode(', ', array_slice($changedFiles, 0, 10)));
+                    throw new \RuntimeException('Files outside Composer changed: '.implode(', ', array_slice($changedFiles, 0, 10)));
                 }
             } catch (\Throwable $verification) {
-                $recoveryErrors[] = 'Vérification : '.$verification->getMessage();
+                $recoveryErrors[] = 'Verification: '.$verification->getMessage();
             }
             // A verified PostgreSQL checkpoint supersedes the migration executor's
             // interrupted-DDL warning. Only remove a journal created by this transaction.
@@ -249,15 +249,15 @@ final class ComposerTransactionRunner
             if ($recoveryErrors === [] && $databaseCheckpoint !== null && !$migrationJournalExisted
                 && (file_exists($migrationJournal) || is_link($migrationJournal))) {
                 if (is_link($migrationJournal) || !is_file($migrationJournal) || !unlink($migrationJournal)) {
-                    $recoveryErrors[] = 'Migrations / journal de récupération non nettoyé : '.$migrationJournal;
+                    $recoveryErrors[] = 'Migrations / recovery journal not cleared: '.$migrationJournal;
                 } elseif ($progress !== null) {
-                    $progress('Journal de récupération des migrations nettoyé après restauration PostgreSQL vérifiée.'.PHP_EOL);
+                    $progress('Migration recovery journal cleared after verified PostgreSQL restoration.'.PHP_EOL);
                 }
             }
             if ($recoveryErrors !== []) {
                 throw new \RuntimeException(
-                    'Échec Composer : '.$failure->getMessage().'; récupération incomplète : '.implode(' ; ', $recoveryErrors).
-                    '; snapshot conservé : '.$transaction,
+                    'Composer failed: '.$failure->getMessage().'; incomplete recovery: '.implode(' ; ', $recoveryErrors).
+                    '; snapshot retained: '.$transaction,
                     0,
                     $failure,
                 );
@@ -271,27 +271,29 @@ final class ComposerTransactionRunner
                 $registry->enqueue([$transaction]);
                 $cleanup = $registry->cleanup();
                 if ($cleanup['errors'] !== [] && $progress !== null) {
-                    $progress('AVERTISSEMENT : rollback Composer restauré, nettoyage différé (symsvel:cleanup) : '.implode(' ; ', $cleanup['errors']));
+                    $progress('WARNING: Composer rollback restored, cleanup deferred (symsvel:cleanup) : '.implode(' ; ', $cleanup['errors']));
                 }
             } catch (\Throwable $cleanupFailure) {
                 if ($progress !== null) {
-                    $progress('AVERTISSEMENT : rollback Composer restauré, nettoyage non enregistré : '.$cleanupFailure->getMessage().'; checkpoint conservé si présent : '.$transaction);
+                    $progress('WARNING: Composer rollback restored, cleanup not registered : '.$cleanupFailure->getMessage().'; checkpoint retained if present: '.$transaction);
                 }
             }
             // The migration executor cannot certify an interrupted DDL statement on its own.
             // A successfully restored global database checkpoint supersedes that local warning.
+            // Accept the historical French diagnostic from an older installed Tooling during updates.
             $failureMessage = $failure->getMessage();
-            if ($databaseCheckpoint !== null && str_contains($failureMessage, 'Récupération manuelle requise, rollback incomplet')) {
+            if ($databaseCheckpoint !== null && (str_contains($failureMessage, 'Manual recovery required, incomplete rollback')
+                || str_contains($failureMessage, 'Récupération manuelle requise, rollback incomplet'))) {
                 $failureMessage = preg_replace(
-                    '/\\. Récupération manuelle requise, rollback incomplet : .*$/s',
+                    '/\\. (?:Manual recovery required, incomplete rollback|Récupération manuelle requise, rollback incomplet) : .*$/s',
                     '',
                     $failureMessage,
                 ) ?? $failureMessage;
                 if ($progress !== null) {
-                    $progress('Restauration globale vérifiée : checkpoint PostgreSQL et workspace restaurés ; aucune récupération manuelle requise pour cette transaction.'.PHP_EOL);
+                    $progress('Global restoration verified: PostgreSQL checkpoint and workspace restored; no manual recovery required for this transaction.'.PHP_EOL);
                 }
             }
-            throw new \RuntimeException('Opération Composer annulée et dépendances restaurées : '.$failureMessage, 0, $failure);
+            throw new \RuntimeException('Composer operation cancelled and dependencies restored: '.$failureMessage, 0, $failure);
         }
         if ($databaseCheckpoint !== null) {
             $databaseBackup->discard($databaseCheckpoint);
@@ -303,11 +305,11 @@ final class ComposerTransactionRunner
             $registry->enqueue([$transaction]);
             $result = $registry->cleanup();
             if ($result['errors'] !== [] && $progress !== null) {
-                $progress('AVERTISSEMENT : opération Composer réussie, nettoyage différé (symsvel:cleanup) : '.implode(' ; ', $result['errors']));
+                $progress('WARNING: Composer operation succeeded, cleanup deferred (symsvel:cleanup) : '.implode(' ; ', $result['errors']));
             }
         } catch (\Throwable $cleanupFailure) {
             if ($progress !== null) {
-                $progress('AVERTISSEMENT : opération Composer réussie, nettoyage non enregistré ou interrompu : '.$cleanupFailure->getMessage().'; checkpoint conservé si présent : '.$transaction);
+                $progress('WARNING: Composer operation succeeded, cleanup not registered or interrupted : '.$cleanupFailure->getMessage().'; checkpoint retained if present: '.$transaction);
             }
         }
         // Derived local docs are regenerated only after the Composer transaction
@@ -336,11 +338,11 @@ final class ComposerTransactionRunner
         }
         $manifest = json_decode((string) file_get_contents($backend.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($manifest)) {
-            throw new \RuntimeException('Manifest Composer invalide.');
+            throw new \RuntimeException('Invalid Composer manifest.');
         }
         $repositories = $manifest['repositories'] ?? [];
         if (!is_array($repositories)) {
-            throw new \RuntimeException('Repositories Composer invalides.');
+            throw new \RuntimeException('Invalid Composer repositories.');
         }
         foreach (array_slice($arguments, 1) as $argument) {
             if (!preg_match('~^(symsvel-framework/module-([a-z][a-z0-9-]*))(?:[:][^\\s]+)?$~D', $argument, $matches)) {
@@ -356,7 +358,7 @@ final class ComposerTransactionRunner
                 // Composer path packages without a Git tag need an explicit dev-main version.
                 $manifest = $local.'/composer.json';
                 if (!is_file($manifest) || is_link($manifest)) {
-                    throw new \RuntimeException('composer.json du module local introuvable : '.$manifest);
+                    throw new \RuntimeException('Local module composer.json not found: '.$manifest);
                 }
                 $package = json_decode((string) file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR);
                 if (!is_array($package) || ($package['name'] ?? null) !== $matches[1]) {
@@ -373,7 +375,7 @@ final class ComposerTransactionRunner
             }
             if (array_key_exists($key, $repositories)) {
                 if ($repositories[$key] !== $repository) {
-                    throw new \RuntimeException('Dépôt Composer existant incompatible : '.$key);
+                    throw new \RuntimeException('Incompatible existing Composer repository: '.$key);
                 }
                 continue;
             }
@@ -399,22 +401,22 @@ final class ComposerTransactionRunner
             return; // Compatibility with isolated composer test fixtures.
         }
         if (is_link($manifest) || !is_file($manifest) || !is_readable($manifest)) {
-            throw new \RuntimeException('Manifeste des modules natifs absent ou non fiable.');
+            throw new \RuntimeException('Native module manifest missing or untrusted.');
         }
         $config = json_decode((string) file_get_contents($manifest), true, 32, JSON_THROW_ON_ERROR);
         if (!is_array($config) || ($config['schema'] ?? null) !== 1
             || !is_array($config['modules'] ?? null) || !array_is_list($config['modules'])) {
-            throw new \RuntimeException('Manifeste des modules natifs invalide.');
+            throw new \RuntimeException('Invalid native module manifest.');
         }
         $required = $config['modules'];
         $components = $config['components'] ?? [];
         if (!is_array($components)) {
-            throw new \RuntimeException('Modules natifs de composants invalides.');
+            throw new \RuntimeException('Invalid native component modules.');
         }
         foreach ($components as $component => $packages) {
             if (!in_array($component, ['bo', 'app', 'front'], true)
                 || !is_array($packages) || !array_is_list($packages)) {
-                throw new \RuntimeException('Modules natifs de composants invalides.');
+                throw new \RuntimeException('Invalid native component modules.');
             }
             if (is_dir(dirname($backend).'/'.$component)) {
                 array_push($required, ...$packages);
@@ -425,7 +427,7 @@ final class ComposerTransactionRunner
                 continue;
             }
             if (in_array($argument, $required, true)) {
-                throw new \DomainException('Module natif obligatoire non désinstallable : '.$argument);
+                throw new \DomainException('Required native module cannot be removed: '.$argument);
             }
         }
     }
@@ -461,7 +463,7 @@ final class ComposerTransactionRunner
             return [];
         }
         if ($databaseUrl === null) {
-            throw new \RuntimeException('Désinstallation avec migrations interdite sans checkpoint BDD.');
+            throw new \RuntimeException('Removal with migrations is forbidden without a database checkpoint.');
         }
         $versions = [];
         foreach ($removing as $receipt) {
@@ -469,7 +471,7 @@ final class ComposerTransactionRunner
         }
         foreach ($registered as $key => $receipt) {
             if (!isset($removing[$key]) && isset($versions[$receipt['doctrine']])) {
-                throw new \DomainException('Migration Doctrine partagée : suppression partielle interdite.');
+                throw new \DomainException('Shared Doctrine migration: partial removal forbidden.');
             }
         }
         $executor = new ModuleMigrationExecutor();
@@ -490,14 +492,14 @@ final class ComposerTransactionRunner
     {
         foreach ($versions as $version) {
             if (!preg_match('/^DoctrineMigrations\\\\(Version[A-Za-z0-9_]+)$/D', $version, $matches)) {
-                throw new \RuntimeException('Version Doctrine invalide : '.$version);
+                throw new \RuntimeException('Invalid Doctrine version: '.$version);
             }
             $path = $backend.'/migrations/'.$matches[1].'.php';
             if (is_link($path)) {
                 throw new \RuntimeException('Migration symbolique interdite : '.$path);
             }
             if (!is_file($path) || !unlink($path)) {
-                throw new \RuntimeException('Nettoyage de migration impossible : '.$path);
+                throw new \RuntimeException('Unable to clean up migration: '.$path);
             }
         }
     }
@@ -512,8 +514,8 @@ final class ComposerTransactionRunner
         $changes = (new ModuleMigrationDiff())->compare($sources, $registered);
         if ($changes['removed'] !== []) {
             throw new \DomainException(
-                'Sources de migrations absentes après opération Composer : '.implode(', ', $changes['removed']).
-                '. Transaction annulée pour préserver la BDD.'
+                'Migration sources missing after Composer operation: '.implode(', ', $changes['removed']).
+                '. Transaction cancelled to preserve the database.'
             );
         }
         if ($changes['pending'] === []) {
@@ -522,14 +524,14 @@ final class ComposerTransactionRunner
         if ($databaseUrl === null) {
             if ($bootstrap && $this->isUnconfiguredWorkspace($backend)) {
                 if ($progress !== null) {
-                    $progress('Bootstrap : migrations conservées en attente du Setup Wizard.'.PHP_EOL);
+                    $progress('Bootstrap: migrations retained pending the Setup Wizard.'.PHP_EOL);
                 }
                 return;
             }
-            throw new \RuntimeException('Migrations détectées sans DATABASE_URL dans .env.local : transaction refusée.');
+            throw new \RuntimeException('Migrations detected without DATABASE_URL in .env.local: transaction refused.');
         }
         if ($progress !== null) {
-            $progress('Compilation et exécution des migrations Composer...'.PHP_EOL);
+            $progress('Compiling and executing Composer migrations...'.PHP_EOL);
         }
         $this->execute([
             PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:module:migrations:compile',
@@ -559,7 +561,7 @@ final class ComposerTransactionRunner
         }
         $contents = file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         if ($contents === false) {
-            throw new \RuntimeException('Lecture de .env.local impossible.');
+            throw new \RuntimeException('Unable to read .env.local.');
         }
         foreach ($contents as $line) {
             if (preg_match('/^\\s*DATABASE_URL\\s*=\\s*(.*?)\\s*$/', $line, $matches)) {
@@ -648,7 +650,7 @@ final class ComposerTransactionRunner
             }
         });
         if (!$process->isSuccessful()) {
-            throw new \RuntimeException('Commande échouée (code '.$process->getExitCode().') : '.implode(' ', $command));
+            throw new \RuntimeException('Command failed (exit code '.$process->getExitCode().') : '.implode(' ', $command));
         }
     }
 }

@@ -125,7 +125,7 @@ final class BackendNativeUpdaterTest extends TestCase
             $this->updater($runner)->update($this->backend);
             self::fail('Expected rollback');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
         }
         self::assertSame('old', file_get_contents($this->backend.'/native.txt'));
         self::assertSame($original, file_get_contents($this->backend.'/composer.json'));

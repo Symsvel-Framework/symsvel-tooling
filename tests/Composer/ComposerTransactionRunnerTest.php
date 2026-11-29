@@ -65,7 +65,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $runner->run($this->backend, ['update', 'symsvel-framework/module-settings']);
                 self::fail('Expected snapshot failure.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Snapshot initial incomplet', $error->getMessage());
+                self::assertStringContainsString('Initial snapshot incomplete', $error->getMessage());
                 self::assertStringContainsString('Snapshot runtime refusé : lien symbolique', $error->getMessage());
                 self::assertStringContainsString('/vendor', $error->getMessage());
                 self::assertInstanceOf(\RuntimeException::class, $error->getPrevious());
@@ -101,7 +101,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $runner->run($this->backend, ['update']);
                 self::fail('Injected Composer failure should trigger rollback.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
             self::assertSame('previous build', file_get_contents($bo.'/build/index.html'));
             self::assertSame('installed dependency', file_get_contents($bo.'/node_modules/pkg/index.js'));
@@ -268,7 +268,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['require', 'symsvel-framework/module-demo:dev-main']);
             self::fail('Conflicting repository must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Dépôt Composer existant incompatible', $error->getMessage());
+            self::assertStringContainsString('Incompatible existing Composer repository', $error->getMessage());
         }
         self::assertSame($original, file_get_contents($this->backend.'/composer.json'));
         self::assertNotContains(['composer', 'require', 'symsvel-framework/module-demo:dev-main'], $commands);
@@ -291,7 +291,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['require', 'symsvel-framework/module-demo:dev-main']);
             self::fail('Expected failure.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
         } finally {
             @unlink($this->backend.'/.symsvel/project.json');
         }
@@ -309,7 +309,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $runner->run($this->backend, $arguments, bootstrap: true);
                 self::fail('Bootstrap accepted a forbidden operation.');
             } catch (\InvalidArgumentException $error) {
-                self::assertStringContainsString('Bootstrap réservé', $error->getMessage());
+                self::assertStringContainsString('Bootstrap is restricted', $error->getMessage());
             }
         }
     }
@@ -321,7 +321,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             self::fail('Composer must not run without native manifest.');
         });
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Manifeste des modules natifs introuvable');
+        $this->expectExceptionMessage('Native module manifest not found');
         $runner->run($this->backend, ['require', 'symsvel-framework/module-roles'], bootstrap: true);
     }
 
@@ -434,7 +434,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['require', 'broken:dev-main']);
             self::fail('Expected failed Composer operation.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
         }
         self::assertCount(1, $commands);
         self::assertSame('{"require":{"existing":"1.0"}}', file_get_contents($this->backend.'/composer.json'));
@@ -453,7 +453,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['update', 'existing']);
             self::fail('Expected failed recovery.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
             self::assertStringContainsString('simulated failure', $error->getMessage());
         }
         self::assertSame([], glob($this->backend.'/.symsvel/transactions/*'));
@@ -481,7 +481,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $runner->run($this->backend, ['update']);
                 self::fail('Expected simulated failure.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
             self::assertSame('original source', file_get_contents($this->backend.'/source.php'));
             self::assertSame('updated workspace metadata', file_get_contents($this->backend.'/.DS_Store'));
@@ -519,7 +519,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             });
             self::assertSame('{"updated":true}', file_get_contents($this->backend.'/composer.lock'));
             self::assertCount(1, glob($this->backend.'/.symsvel/transactions/*'));
-            self::assertStringContainsString('opération Composer réussie, nettoyage non enregistré', implode("\n", $messages));
+            self::assertStringContainsString('Composer operation succeeded, cleanup not registered', implode("\n", $messages));
         } finally {
             rmdir($this->backend.'/.symsvel/cleanup-pending.json');
             foreach (glob($this->backend.'/.symsvel/transactions/*') ?: [] as $directory) {
@@ -545,13 +545,13 @@ final class ComposerTransactionRunnerTest extends TestCase
                 });
             } catch (\RuntimeException $error) {
                 $failed = true;
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
-                self::assertStringNotContainsString('récupération incomplète', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
+                self::assertStringNotContainsString('incomplete recovery', $error->getMessage());
             }
             self::assertTrue($failed);
             self::assertSame('{"packages":[{"name":"existing"}]}', file_get_contents($this->backend.'/composer.lock'));
             self::assertCount(1, glob($this->backend.'/.symsvel/transactions/*'));
-            self::assertStringContainsString('rollback Composer restauré, nettoyage non enregistré', implode("\n", $messages));
+            self::assertStringContainsString('Composer rollback restored, cleanup not registered', implode("\n", $messages));
         } finally {
             rmdir($this->backend.'/.symsvel/cleanup-pending.json');
             foreach (glob($this->backend.'/.symsvel/transactions/*') ?: [] as $directory) {
@@ -582,7 +582,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['update', 'existing']);
             self::fail('Recovery must report both corrupted checkpoints.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('récupération incomplète', $error->getMessage());
+            self::assertStringContainsString('incomplete recovery', $error->getMessage());
             self::assertStringContainsString('BACK / manifests', $error->getMessage());
             self::assertStringContainsString('BACK / vendor', $error->getMessage());
             self::assertSame('original source', file_get_contents($this->backend.'/source.txt'));
@@ -610,7 +610,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $snapshot->restoreManifests($this->backend, $checkpoint);
                 self::fail('Corrupted checkpoint must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Sauvegarde Composer altérée : composer.lock', $error->getMessage());
+                self::assertStringContainsString('Composer backup altered: composer.lock', $error->getMessage());
             }
             self::assertSame('{"mutated":true}', file_get_contents($this->backend.'/composer.json'));
             self::assertSame('{"mutated":true}', file_get_contents($this->backend.'/composer.lock'));
@@ -631,7 +631,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $snapshot->restoreManifests($this->backend, $checkpoint);
                 self::fail('Missing checkpoint must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Sauvegarde Composer altérée : composer.lock', $error->getMessage());
+                self::assertStringContainsString('Composer backup altered: composer.lock', $error->getMessage());
             }
             self::assertSame('{"mutated":true}', file_get_contents($this->backend.'/composer.json'));
             self::assertSame('{"mutated":true}', file_get_contents($this->backend.'/composer.lock'));
@@ -658,7 +658,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $snapshot->restoreManifests($this->backend, $checkpoint);
                 self::fail('Tampered checkpoint permissions must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Sauvegarde Composer altérée : composer.lock', $error->getMessage());
+                self::assertStringContainsString('Composer backup altered: composer.lock', $error->getMessage());
             }
             self::assertSame('{"mutated":true}', file_get_contents($this->backend.'/composer.json'));
         } finally {
@@ -679,7 +679,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             self::fail('Missing installed metadata must abort the transaction.');
         } catch (\RuntimeException $error) {
             self::assertStringContainsString('Métadonnées Composer introuvables', $error->getMessage());
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
         }
         self::assertSame('{"packages":[{"name":"existing"}]}', file_get_contents($this->backend.'/composer.lock'));
         self::assertSame('{"packages":[]}', file_get_contents($this->backend.'/vendor/composer/installed.json'));
@@ -697,7 +697,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             self::fail('Invalid installed metadata must abort the transaction.');
         } catch (\RuntimeException $error) {
             self::assertStringContainsString('Format installed.json invalide', $error->getMessage());
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
         }
         self::assertSame('{"require":{"existing":"1.0"}}', file_get_contents($this->backend.'/composer.json'));
         self::assertSame('{"packages":[]}', file_get_contents($this->backend.'/vendor/composer/installed.json'));
@@ -739,7 +739,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $runner->run($this->backend, ['update', 'existing']);
                 self::fail('Partial SQL failure must abort Composer transaction.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
             self::assertSame('before', $sql('SELECT value FROM symsvel_partial_original WHERE id=1'));
             self::assertSame('0', $sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='symsvel_partial_created'"));
@@ -775,7 +775,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['require', 'broken:dev-main']);
             self::fail('Composer failure must be reported.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
             self::assertFileDoesNotExist($this->backend.'/config/recipe-link');
         } finally {
             @unlink($this->backend.'/config/recipe-link');
@@ -796,7 +796,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['require', 'broken:dev-main']);
             self::fail('Composer failure must be reported.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
             self::assertFileDoesNotExist($this->backend.'/config/flex-recipe.yaml');
         } finally {
             @unlink($this->backend.'/config/flex-recipe.yaml');
@@ -824,7 +824,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($backend, ['require', 'broken:dev-main']);
             self::fail('Composer failure must be reported.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
             self::assertFileDoesNotExist($bo.'/generated.js');
         } finally {
             foreach (glob($backend.'/.symsvel/transactions/*/*') ?: [] as $file) {
@@ -868,7 +868,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($backend, ['update', 'existing']);
             self::fail('Failed update must throw.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
             self::assertSame('original', file_get_contents($bo.'/existing.js'));
             self::assertSame('keep me', file_get_contents($bo.'/deleted.js'));
         } finally {
@@ -907,7 +907,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['update', 'existing']);
             self::fail('Expected injected failure.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
         } finally {
             self::assertSame('original', file_get_contents($this->backend.'/vendor/existing/code.php'));
             self::assertDirectoryDoesNotExist($this->backend.'/vendor/new-package');
@@ -933,7 +933,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $runner->run($this->backend, ['update', 'existing']);
                 self::fail('Composer failure must trigger rollback.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
             self::assertFalse(is_link($this->backend.'/composer.json'));
             self::assertSame('{"require":{"existing":"1.0"}}', file_get_contents($this->backend.'/composer.json'));
@@ -953,7 +953,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['require', 'broken:dev-main']);
             self::fail('Missing lock must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('composer.lock initial obligatoire', $error->getMessage());
+            self::assertStringContainsString('An initial composer.lock is required', $error->getMessage());
         }
         self::assertDirectoryDoesNotExist($this->backend.'/.symsvel/transactions');
     }
@@ -1069,7 +1069,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $runner->run($this->backend, ['update', 'symsvel-framework/module-demo']);
                 self::fail('Failure must trigger rollback.');
             } catch (\RuntimeException $failure) {
-                self::assertStringContainsString('dépendances restaurées', $failure->getMessage());
+                self::assertStringContainsString('dependencies restored', $failure->getMessage());
             }
         } finally {
             $previousEnv === false ? putenv('APP_ENV') : putenv('APP_ENV='.$previousEnv);
