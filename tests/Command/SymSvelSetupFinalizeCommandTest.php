@@ -318,7 +318,7 @@ PHP
             $tester = new CommandTester(new SymSvelSetupFinalizeCommand($root.'/backend'));
             self::assertSame(1, $tester->execute([]));
             self::assertSame(SetupState::PENDING, $state->read($root));
-            self::assertStringContainsString('DATABASE_URL manquant', $tester->getDisplay());
+            self::assertStringContainsString('DATABASE_URL missing', $tester->getDisplay());
         } finally {
             @unlink($root.'/.symsvel/setup.json');
             @rmdir($root.'/.symsvel');
