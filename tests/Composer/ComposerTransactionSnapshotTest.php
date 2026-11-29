@@ -53,7 +53,7 @@ final class ComposerTransactionSnapshotTest extends TestCase
             $snapshot->restoreManifests($backend, $transaction);
             self::fail('Symlinked transaction metadata must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('absent ou symbolique', $error->getMessage());
+            self::assertStringContainsString('Transaction manifest missing or symlinked.', $error->getMessage());
             self::assertSame('{"external":true}', file_get_contents($outside));
         } finally {
             unlink($transaction.'/manifest.json');

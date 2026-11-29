@@ -193,7 +193,7 @@ PHP);
         }
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('symbolique interdit');
+            $this->expectExceptionMessage('Recovery directory cannot be a symlink.');
             (new ModuleMigrationExecutor())->install($root, $root, [], [], new ModuleMigrationRegistry());
         } finally {
             unlink($root.'/.symsvel');

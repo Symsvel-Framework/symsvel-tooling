@@ -975,7 +975,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                     $runner->run($this->backend, ['remove', $package]);
                     self::fail('Native module was removed.');
                 } catch (\DomainException $e) {
-                    self::assertStringContainsString('natif obligatoire', $e->getMessage());
+                    self::assertStringContainsString('Required native module cannot be removed', $e->getMessage());
                 }
             }
             self::assertDirectoryDoesNotExist($this->backend.'/.symsvel/transactions');

@@ -139,3 +139,5 @@ Les fichiers ordinaires nommés exactement `.DS_Store` sont exclus des copies et
 ## Technical diagnostics (ADR 0012)
 
 Composer transaction, manifest snapshot and migration execution diagnostics are emitted in English. Existing transaction manifests, fingerprints, backup validation, restoration steps, migration journals and exit statuses remain unchanged. When a verified global database checkpoint supersedes an interrupted migration warning, the transaction runner recognizes both the English warning and the historical French warning emitted by older Tooling versions. It does not suppress that warning without the existing verified restoration conditions. Regression tests continue to verify rollback, refusal of unsafe paths and incomplete recovery.
+
+The runtime rollback, required-native-module removal refusal, symlinked transaction manifest and symlinked migration recovery directory tests assert the English diagnostics while retaining their existing behavioral and filesystem checks.
