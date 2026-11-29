@@ -31,25 +31,25 @@ final class DevDocumentationPublisher
     /** @return array{pages: int, path: string} */
     public function synchronize(string $workspace): array
     {
-        $workspace = realpath($workspace) ?: throw new \RuntimeException('Workspace documentaire introuvable.');
+        $workspace = realpath($workspace) ?: throw new \RuntimeException('Documentation workspace not found.');
         $root = $workspace.'/dev-doc';
         $docs = $root.'/docs';
         $generated = $docs.'/symsvel';
         if (!is_dir($root) || is_link($root) || !is_dir($docs) || is_link($docs)
             || is_link($generated) || (file_exists($generated) && !is_dir($generated))) {
-            throw new \RuntimeException('Destination MkDocs invalide ou symbolique.');
+            throw new \RuntimeException('Invalid or symlinked MkDocs destination.');
         }
 
         $backend = $workspace.'/backend';
         $pages = is_dir($backend) ? $this->assembler->developerPages($backend) : [];
         if ($pages === [] && is_dir($backend.'/vendor/symsvel-framework')) {
-            throw new \RuntimeException('Aucune source documentaire développeur détectée dans le framework installé.');
+            throw new \RuntimeException('No developer documentation sources found in the installed framework.');
         }
 
         $assets = is_dir($backend) ? $this->assembler->developerAssets($backend) : [];
         $stage = $docs.'/.symsvel-docs-'.bin2hex(random_bytes(6));
         if (!mkdir($stage, 0775)) {
-            throw new \RuntimeException('Impossible de préparer les pages MkDocs.');
+            throw new \RuntimeException('Unable to prepare MkDocs pages.');
         }
         try {
             $index = [
@@ -67,24 +67,24 @@ final class DevDocumentationPublisher
                 } else {
                     $section = explode('/', $page['file'], 2)[0];
                     if (!isset(self::SECTIONS[$section]) || !str_contains($page['file'], '/')) {
-                        throw new \RuntimeException('Rubrique de guide inconnue : '.$page['file']);
+                        throw new \RuntimeException('Unknown guide section: '.$page['file']);
                     }
                     $relative = $page['file'];
                     if ($relative === $section.'/index.md') {
-                        throw new \RuntimeException('Index de rubrique réservé : '.$relative);
+                        throw new \RuntimeException('Reserved section index: '.$relative);
                     }
                 }
                 if (isset($destinations[$relative])) {
-                    throw new \RuntimeException('Collision de guides développeur : '.$relative);
+                    throw new \RuntimeException('Developer guide collision: '.$relative);
                 }
                 $destinations[$relative] = true;
                 $destination = $stage.'/'.$relative;
                 $directory = dirname($destination);
                 if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-                    throw new \RuntimeException('Impossible de créer '.$directory);
+                    throw new \RuntimeException('Unable to create '.$directory);
                 }
                 if (file_put_contents($destination, $page['markdown'], LOCK_EX) === false) {
-                    throw new \RuntimeException('Impossible de publier '.$relative);
+                    throw new \RuntimeException('Unable to publish '.$relative);
                 }
                 $title = str_replace(["\r", "\n", '[', ']'], [' ', ' ', '', ''], $page['title']);
                 $sections[$section][$relative] = $title;
@@ -95,16 +95,16 @@ final class DevDocumentationPublisher
                     : $asset['file'];
                 $section = explode('/', $relative, 2)[0];
                 if (!isset(self::SECTIONS[$section]) || isset($destinations[$relative])) {
-                    throw new \RuntimeException('Image de guide invalide ou en collision : '.$relative);
+                    throw new \RuntimeException('Invalid or conflicting guide image: '.$relative);
                 }
                 $destinations[$relative] = true;
                 $destination = $stage.'/'.$relative;
                 $directory = dirname($destination);
                 if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-                    throw new \RuntimeException('Impossible de créer '.$directory);
+                    throw new \RuntimeException('Unable to create '.$directory);
                 }
                 if (file_put_contents($destination, $asset['bytes'], LOCK_EX) === false) {
-                    throw new \RuntimeException('Impossible de publier '.$relative);
+                    throw new \RuntimeException('Unable to publish '.$relative);
                 }
             }
             $this->copyThemeAssets($stage);
@@ -124,7 +124,7 @@ final class DevDocumentationPublisher
                 $index[] = '';
                 $sectionIndex[] = '';
                 if (file_put_contents($stage.'/'.$section.'/index.md', implode("\n", $sectionIndex), LOCK_EX) === false) {
-                    throw new \RuntimeException('Impossible de publier l’index de rubrique.');
+                    throw new \RuntimeException('Unable to publish section index.');
                 }
             }
             if ($pages === []) {
@@ -133,19 +133,19 @@ final class DevDocumentationPublisher
             $index[] = '';
             if (file_put_contents($stage.'/index.md', implode("\n", $index), LOCK_EX) === false
                 || file_put_contents($stage.'/'.self::GENERATED_MARKER, "SymSvel Tooling - generated docs\n", LOCK_EX) === false) {
-                throw new \RuntimeException('Impossible de créer l’index documentaire généré.');
+                throw new \RuntimeException('Unable to create generated documentation index.');
             }
 
             if (is_dir($generated)) {
                 $marker = $generated.'/'.self::GENERATED_MARKER;
                 if (!is_file($marker) || is_link($marker)
                     || file_get_contents($marker) !== "SymSvel Tooling - generated docs\n") {
-                    throw new \RuntimeException('Répertoire docs/symsvel personnalisé : refus de le remplacer.');
+                    throw new \RuntimeException('Custom docs/symsvel directory: refusing to replace it.');
                 }
                 $this->removeGeneratedTree($generated);
             }
             if (!rename($stage, $generated)) {
-                throw new \RuntimeException('Publication des guides développeur impossible.');
+                throw new \RuntimeException('Unable to publish developer guides.');
             }
         } finally {
             if (is_dir($stage)) {
@@ -185,7 +185,7 @@ final class DevDocumentationPublisher
                     $landing .= "\n";
                 }
                 if (file_put_contents($home, '<!-- symsvel-home: '.hash('sha256', $landing)." -->\n".$landing, LOCK_EX) === false) {
-                    throw new \RuntimeException('Impossible de publier l’accueil documentaire.');
+                    throw new \RuntimeException('Unable to publish documentation home page.');
                 }
             }
         }
@@ -209,12 +209,12 @@ final class DevDocumentationPublisher
         $source = dirname(__DIR__, 2).'/resources/documentation/theme';
         $destination = $stage.'/assets/theme';
         if (!mkdir($destination, 0775, true)) {
-            throw new \RuntimeException('Impossible de préparer les assets du thème documentaire.');
+            throw new \RuntimeException('Unable to prepare documentation theme assets.');
         }
         foreach (['mark.png', 'zeko.webp', 'symsvel.css'] as $file) {
             $path = $source.'/'.$file;
             if (!is_file($path) || is_link($path) || !copy($path, $destination.'/'.$file)) {
-                throw new \RuntimeException('Asset du thème documentaire introuvable ou invalide : '.$file);
+                throw new \RuntimeException('Documentation theme asset missing or invalid: '.$file);
             }
         }
     }
@@ -228,18 +228,18 @@ final class DevDocumentationPublisher
         foreach ($iterator as $entry) {
             $path = $entry->getPathname();
             if ($entry->isLink()) {
-                throw new \RuntimeException('Lien symbolique interdit dans les guides générés : '.$path);
+                throw new \RuntimeException('Symlink forbidden in generated guides: '.$path);
             }
             if ($entry->isDir()) {
                 if (!rmdir($path)) {
-                    throw new \RuntimeException('Impossible de nettoyer '.$path);
+                    throw new \RuntimeException('Unable to clean up '.$path);
                 }
             } elseif (!unlink($path)) {
-                throw new \RuntimeException('Impossible de nettoyer '.$path);
+                throw new \RuntimeException('Unable to clean up '.$path);
             }
         }
         if (!rmdir($directory)) {
-            throw new \RuntimeException('Impossible de nettoyer '.$directory);
+            throw new \RuntimeException('Unable to clean up '.$directory);
         }
     }
 }

@@ -128,10 +128,10 @@ YAML;
         $next = '# symsvel-layout: '.hash('sha256', $body)."\n".$body;
         if ($dependencies !== self::REQUIREMENTS
             && file_put_contents($requirements, self::REQUIREMENTS, LOCK_EX) === false) {
-            throw new \RuntimeException('Impossible de mettre à jour les dépendances MkDocs.');
+            throw new \RuntimeException('Unable to update MkDocs dependencies.');
         }
         if ($previous !== $next && file_put_contents($config, $next, LOCK_EX) === false) {
-            throw new \RuntimeException('Impossible de publier la navigation MkDocs.');
+            throw new \RuntimeException('Unable to publish MkDocs navigation.');
         }
     }
 

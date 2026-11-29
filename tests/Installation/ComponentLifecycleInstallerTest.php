@@ -80,7 +80,7 @@ PHP
             $installer->install($this->workspace.'/backend', 'app');
             self::fail('Invalid Svelte layout must fail after clone and npm.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('état précédent restauré', $error->getMessage());
+            self::assertStringContainsString('previous state restored', $error->getMessage());
         }
         self::assertDirectoryDoesNotExist($this->workspace.'/app');
         self::assertSame('untouched', file_get_contents($this->workspace.'/backend/marker.txt'));
@@ -140,8 +140,8 @@ PHP
                 ->install($this->workspace.'/backend', 'app');
             self::fail('The second build must fail.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('état précédent restauré', $error->getMessage());
-            self::assertStringContainsString('Build après synchronisation impossible', $error->getMessage());
+            self::assertStringContainsString('previous state restored', $error->getMessage());
+            self::assertStringContainsString('Build after synchronization failed', $error->getMessage());
         }
 
         self::assertDirectoryDoesNotExist($this->workspace.'/app');
@@ -155,7 +155,7 @@ PHP
             (new ComponentLifecycleInstaller())->install($this->workspace.'/backend', 'unknown');
             self::fail('An unknown component must be rejected.');
         } catch (\InvalidArgumentException $error) {
-            self::assertStringContainsString('Composant inconnu', $error->getMessage());
+            self::assertStringContainsString('Unknown component', $error->getMessage());
         }
         self::assertSame(\SymSvel\Tooling\Update\ProjectChannel::DEV, \SymSvel\Tooling\Update\ProjectChannel::read($this->workspace.'/backend'));
         self::assertSame(['project.json'], array_values(array_diff(scandir($this->workspace.'/backend/.symsvel') ?: [], ['.', '..'])));
@@ -169,7 +169,7 @@ PHP
             (new ComponentLifecycleInstaller())->install($this->workspace.'/backend', 'app');
             self::fail('Existing component must be preserved.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('déjà présent', $error->getMessage());
+            self::assertStringContainsString('already exists', $error->getMessage());
         }
         self::assertSame('keep me', file_get_contents($this->workspace.'/app/local.txt'));
         self::assertSame(\SymSvel\Tooling\Update\ProjectChannel::DEV, \SymSvel\Tooling\Update\ProjectChannel::read($this->workspace.'/backend'));

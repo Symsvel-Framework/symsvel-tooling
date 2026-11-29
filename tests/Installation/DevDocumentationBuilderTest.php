@@ -74,7 +74,7 @@ final class DevDocumentationBuilderTest extends TestCase
                 self::fail('No external command should execute for symbolic site.');
             });
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('dev-doc invalide');
+            $this->expectExceptionMessage('Invalid or symlinked dev-doc layout');
             $builder->build($root);
         } finally {
             (new Process(['rm', '-rf', '--', $root]))->mustRun();

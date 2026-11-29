@@ -350,3 +350,7 @@ Le `bump-after-update` du squelette peut faire évoluer localement les contraint
 ### Métadonnées locales Finder (26/11/2026)
 
 Les snapshots runtime et de sources ignorent les fichiers ordinaires `.DS_Store`, y compris dans les sous-répertoires. Ils ne sont ni copiés ni inclus dans les empreintes transactionnelles. Les liens symboliques et répertoires portant ce nom restent contrôlés, comme tous les autres fichiers. Les métadonnées présentes dans un runtime déplacé peuvent être conservées lors de sa restauration ; celles d'une copie ne sont pas garanties. Ce filtrage ne change ni le plan de mise à jour natif ni la protection des sources métier. Voir aussi le contrat des transactions Composer.
+
+## Installation and documentation diagnostics (ADR 0012)
+
+Component installation, Setup state and local developer documentation services emit English technical errors and progress messages. Setup transitions, runtime paths, rollback checks, generated documentation content, navigation labels, existing project documentation and configuration are unchanged. The regression tests assert English diagnostics without relaxing filesystem or Setup guards.

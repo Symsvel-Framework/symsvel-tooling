@@ -226,7 +226,7 @@ YAML;
         $generated = $this->workspace.'/dev-doc/docs/symsvel';
         file_put_contents($generated.'/.generated-by-symsvel', 'untrusted');
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('personnalisé');
+        $this->expectExceptionMessage('Custom docs/symsvel directory');
         $publisher->synchronize($this->workspace);
     }
 
@@ -250,7 +250,7 @@ YAML;
     {
         symlink($this->workspace.'/admin-doc', $this->workspace.'/dev-doc/docs/symsvel');
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('symbolique');
+        $this->expectExceptionMessage('symlinked MkDocs destination');
         (new DevDocumentationPublisher())->synchronize($this->workspace);
     }
 }

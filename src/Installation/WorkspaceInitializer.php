@@ -14,7 +14,7 @@ final class WorkspaceInitializer
         $secrets = $root.'/secrets';
         foreach ([$docs.'/docs', $adminDocs.'/docs', $userDocs.'/docs', $secrets] as $dir) {
             if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
-                throw new \RuntimeException('Impossible de créer '.$dir);
+                throw new \RuntimeException('Unable to create '.$dir);
             }
         }
         $this->writeIfMissing($docs.'/mkdocs.yml', DevDocumentationLayout::CONFIG."\n");
@@ -78,14 +78,14 @@ GITIGNORE;
         if (!file_exists($setupToken)) {
             $temporary = tempnam(dirname($setupToken), '.setup-token-');
             if ($temporary === false) {
-                throw new \RuntimeException('Impossible de préparer le jeton de setup.');
+                throw new \RuntimeException('Unable to prepare Setup token.');
             }
             try {
                 $token = bin2hex(random_bytes(32));
                 if (!chmod($temporary, 0600)
                     || file_put_contents($temporary, $token."\n", LOCK_EX) === false
                     || !rename($temporary, $setupToken)) {
-                    throw new \RuntimeException('Impossible de créer le jeton de setup.');
+                    throw new \RuntimeException('Unable to create Setup token.');
                 }
             } finally {
                 if (is_file($temporary)) {
@@ -93,7 +93,7 @@ GITIGNORE;
                 }
             }
         } elseif (!is_file($setupToken)) {
-            throw new \RuntimeException('Jeton de setup existant invalide.');
+            throw new \RuntimeException('Invalid existing Setup token.');
         }
         $this->writeIfMissing($secrets.'/.env.example', "# Variables privées SymSvel, à compléter selon les besoins\n");
 
@@ -102,7 +102,7 @@ GITIGNORE;
     private function writeIfMissing(string $path, string $content): void
     {
         if (!file_exists($path) && file_put_contents($path, $content) === false) {
-            throw new \RuntimeException('Impossible de créer '.$path);
+            throw new \RuntimeException('Unable to create '.$path);
         }
     }
 

@@ -32,7 +32,7 @@ final class LocalDeveloperDocumentationRefresher
         if (!is_file($docs.'/mkdocs.yml') || is_link($docs.'/mkdocs.yml')
             || !is_dir($docs.'/docs') || is_link($docs.'/docs')) {
             if ($progress !== null) {
-                $progress('AVERTISSEMENT : documentation locale présente mais incomplète ; lancer symsvel documentation:build-dev après vérification.');
+                $progress('WARNING: local documentation exists but is incomplete; run symsvel documentation:build-dev after checking it.');
             }
             return false;
         }
@@ -43,13 +43,13 @@ final class LocalDeveloperDocumentationRefresher
                 (new DevDocumentationBuilder())->build($workspace);
             }
             if ($progress !== null) {
-                $progress('Documentation développeur locale actualisée (dev-doc/site/).');
+                $progress('Local developer documentation updated (dev-doc/site/).');
             }
             return true;
         } catch (\Throwable $error) {
             if ($progress !== null) {
-                $progress('AVERTISSEMENT : opération réussie, mais build dev-doc échoué : '.$error->getMessage()
-                    .'. Réessayer avec symsvel documentation:build-dev.');
+                $progress('WARNING: operation succeeded, but dev-doc build failed: '.$error->getMessage()
+                    .'. Retry with symsvel documentation:build-dev.');
             }
             return false;
         }
