@@ -127,3 +127,7 @@ restent requis.
 ### Licence des modules générés (27/11/2026)
 
 Dans le workspace Framework détecté par la présence des dossiers `symsvel-cli/` et `symsvel-tooling/`, les modules du vendor officiel `symsvel-framework` sont générés sous licence MIT (champ Composer et fichier LICENSE, notice officielle). Les modules générés dans un projet client ou sous un autre vendor gardent `proprietary` par défaut : le développeur choisit leur licence. Aucun module existant n'est modifié. La CLI utilise le Maker de Tooling ; aucune duplication du générateur.
+
+## Module discovery diagnostics (ADR 0012)
+
+Manifest validation, module discovery (local and Composer), dependency planning, working-directory resolution, bundle resolution, inventory publication and bundle-map publication emit English technical diagnostics. Manifest fields, dependency ordering, Composer metadata parsing, vendor containment, symlink guards and atomic publication remain unchanged. These messages are not translated interface dictionaries. Synchronization, migration and removal diagnostics are handled separately.

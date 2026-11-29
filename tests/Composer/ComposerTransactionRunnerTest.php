@@ -678,7 +678,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['update', 'existing']);
             self::fail('Missing installed metadata must abort the transaction.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Métadonnées Composer introuvables', $error->getMessage());
+            self::assertStringContainsString('Composer metadata not found', $error->getMessage());
             self::assertStringContainsString('dependencies restored', $error->getMessage());
         }
         self::assertSame('{"packages":[{"name":"existing"}]}', file_get_contents($this->backend.'/composer.lock'));
@@ -696,7 +696,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             $runner->run($this->backend, ['update', 'existing']);
             self::fail('Invalid installed metadata must abort the transaction.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Format installed.json invalide', $error->getMessage());
+            self::assertStringContainsString('Invalid installed.json format', $error->getMessage());
             self::assertStringContainsString('dependencies restored', $error->getMessage());
         }
         self::assertSame('{"require":{"existing":"1.0"}}', file_get_contents($this->backend.'/composer.json'));

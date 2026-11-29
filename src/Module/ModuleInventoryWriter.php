@@ -16,18 +16,18 @@ final class ModuleInventoryWriter
 
     public function write(string $workspace): string
     {
-        $workspace = realpath($workspace) ?: throw new \RuntimeException('Workspace introuvable.');
+        $workspace = realpath($workspace) ?: throw new \RuntimeException('Workspace not found.');
         $plan = $this->synchronizer->prepare($workspace);
         $directory = $workspace.'/.symsvel';
         if (is_link($directory)) {
-            throw new \RuntimeException('Répertoire de sortie symbolique interdit.');
+            throw new \RuntimeException('Symlinked output directory refused.');
         }
         if (!is_dir($directory) && !mkdir($directory, 0775) && !is_dir($directory)) {
-            throw new \RuntimeException('Impossible de créer .symsvel.');
+            throw new \RuntimeException('Unable to create .symsvel.');
         }
         $target = $directory.'/modules.json';
         if (is_link($target) || (file_exists($target) && !is_file($target))) {
-            throw new \RuntimeException('Destination de modules invalide.');
+            throw new \RuntimeException('Invalid module destination.');
         }
         $json = json_encode(['schema' => 1, 'modules' => $plan], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
         if (is_file($target) && file_get_contents($target) === $json) {
@@ -35,11 +35,11 @@ final class ModuleInventoryWriter
         }
         $temporary = tempnam($directory, '.modules-');
         if ($temporary === false) {
-            throw new \RuntimeException('Impossible de créer un fichier temporaire.');
+            throw new \RuntimeException('Unable to create temporary file.');
         }
         try {
             if (file_put_contents($temporary, $json) === false || !rename($temporary, $target)) {
-                throw new \RuntimeException('Impossible de publier le registre des modules.');
+                throw new \RuntimeException('Unable to publish module registry.');
             }
         } finally {
             if (is_file($temporary)) {

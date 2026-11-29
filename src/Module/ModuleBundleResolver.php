@@ -20,13 +20,13 @@ final class ModuleBundleResolver
             $class = 'SymSvel\\Module\\'.$manifest['name'].'\\'.$manifest['name'].'Bundle';
             $file = $module['path'].'/back/src/'.$manifest['name'].'Bundle.php';
             if (!is_file($file) || is_link($file)) {
-                throw new \InvalidArgumentException('Bundle manquant : '.$slug);
+                throw new \InvalidArgumentException('Missing bundle: '.$slug);
             }
             $composerFile = $module['path'].'/composer.json';
             $composer = json_decode((string) file_get_contents($composerFile), true, 512, JSON_THROW_ON_ERROR);
             $prefix = 'SymSvel\\Module\\'.$manifest['name'].'\\';
             if (!is_array($composer) || ($composer['autoload']['psr-4'][$prefix] ?? null) !== 'back/src/') {
-                throw new \InvalidArgumentException('Autoload PSR-4 invalide : '.$slug);
+                throw new \InvalidArgumentException('Invalid PSR-4 autoload: '.$slug);
             }
             $bundles[] = ['module' => $slug, 'class' => $class, 'file' => $file];
         }

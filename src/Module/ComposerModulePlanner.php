@@ -25,17 +25,17 @@ final class ComposerModulePlanner
                 return;
             }
             if (($states[$slug] ?? 0) === 1) {
-                throw new \InvalidArgumentException('Dépendance circulaire : '.$slug);
+                throw new \InvalidArgumentException('Circular dependency: '.$slug);
             }
             if (!isset($modules[$slug])) {
-                throw new \InvalidArgumentException('Module Composer dépendant introuvable : '.$slug);
+                throw new \InvalidArgumentException('Composer module dependency not found: '.$slug);
             }
             $states[$slug] = 1;
             foreach ($modules[$slug]['manifest']['dependencies'] as $dependency => $constraint) {
                 if (!is_string($dependency)
                     || !preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/D', $dependency)
                     || !is_string($constraint) || trim($constraint) === '') {
-                    throw new \InvalidArgumentException('Dépendance invalide dans '.$slug);
+                    throw new \InvalidArgumentException('Invalid dependency in '.$slug);
                 }
                 $visit($dependency);
             }

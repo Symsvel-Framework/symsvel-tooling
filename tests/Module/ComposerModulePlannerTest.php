@@ -57,7 +57,7 @@ final class ComposerModulePlannerTest extends TestCase
         $this->module('my-feature', ['my-base' => '^1.0']);
         $this->installed(['my-feature']);
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Module Composer dépendant introuvable');
+        $this->expectExceptionMessage('Composer module dependency not found');
         (new ComposerModulePlanner())->plan($this->workspace);
     }
 
@@ -67,7 +67,7 @@ final class ComposerModulePlannerTest extends TestCase
         $this->module('my-feature', ['my-base' => '^1.0']);
         $this->installed(['my-base', 'my-feature']);
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Dépendance circulaire');
+        $this->expectExceptionMessage('Circular dependency');
         (new ComposerModulePlanner())->plan($this->workspace);
     }
 
@@ -123,7 +123,7 @@ final class ComposerModulePlannerTest extends TestCase
             $writer->write($this->workspace);
             self::fail('Missing Composer dependency should reject publication.');
         } catch (\InvalidArgumentException $exception) {
-            self::assertStringContainsString('introuvable', $exception->getMessage());
+            self::assertStringContainsString('Composer module dependency not found', $exception->getMessage());
         }
         self::assertSame($before, file_get_contents($target));
     }
@@ -164,7 +164,7 @@ final class ComposerModulePlannerTest extends TestCase
             $bundleWriter->write($this->workspace);
             self::fail('Missing bundle must prevent publication.');
         } catch (\InvalidArgumentException $exception) {
-            self::assertStringContainsString('Bundle manquant', $exception->getMessage());
+            self::assertStringContainsString('Missing bundle', $exception->getMessage());
         }
         self::assertSame($previousInventory, file_get_contents($inventory));
         self::assertSame($previousMap, file_get_contents($bundleMap));
