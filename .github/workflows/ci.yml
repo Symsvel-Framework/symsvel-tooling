@@ -4,12 +4,16 @@ on:
   push:
     branches: [dev, main]
   pull_request:
-    branches: [main, dev]
+    branches: [dev, main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+  schedule:
+    - cron: '47 4 * * 1'
 
 # Each GitHub-hosted job has isolated PostgreSQL, MySQL and MariaDB services.
 # Cancel superseded runs for the same branch or PR.
 concurrency:
-  group: tooling-ci-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -49,6 +53,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -110,6 +116,7 @@ jobs:
           vendor/bin/phpunit --display-warnings --display-skipped --fail-on-warning
 
   documentation-navigation:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -133,6 +140,7 @@ jobs:
         run: python tests/Fixtures/check-documentation-navigation.py "$RUNNER_TEMP/symsvel-docs"
 
   windows-documentation:
+    if: github.event_name != 'schedule'
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v5
@@ -167,6 +175,7 @@ jobs:
         run: python tests/Fixtures/check-documentation-navigation.py "$env:RUNNER_TEMP/symsvel docs"
 
   macos-cleanup:
+    if: github.event_name != 'schedule'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
