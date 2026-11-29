@@ -70,7 +70,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Corrupted source checkpoint must abort before any deletion.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée pour backend/source.php', $error->getMessage());
+                self::assertStringContainsString('altered backup for backend/source.php', $error->getMessage());
                 self::assertSame('mutated', file_get_contents($backend.'/source.php'));
                 self::assertSame('new file', file_get_contents($backend.'/new.php'));
             }
@@ -103,7 +103,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Missing source checkpoint must abort before any deletion.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée pour backend/source.php', $error->getMessage());
+                self::assertStringContainsString('altered backup for backend/source.php', $error->getMessage());
                 self::assertSame('mutated', file_get_contents($backend.'/source.php'));
                 self::assertSame('new file', file_get_contents($backend.'/new.php'));
             }
@@ -141,7 +141,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Replaced component root must block rollback.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('composant absent ou symbolique', $error->getMessage());
+                self::assertStringContainsString('missing or symlinked component', $error->getMessage());
                 self::assertSame('external', file_get_contents($outside.'/component.js'));
             }
         } finally {
@@ -168,7 +168,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
         $snapshot = new WorkspaceFileSnapshot($backend, $transaction);
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('composant symbolique non fiable');
+            $this->expectExceptionMessage('untrusted symlinked component');
             $snapshot->capture();
         } finally {
             @unlink($root.'/bo');
@@ -199,7 +199,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Redirected checkpoint directory must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde symbolique', $error->getMessage());
+                self::assertStringContainsString('symlinked backup directory', $error->getMessage());
                 self::assertSame('changed', file_get_contents($backend.'/source.php'));
                 self::assertSame('keep', file_get_contents($backend.'/new.php'));
             }
@@ -258,7 +258,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
         $snapshot = new WorkspaceFileSnapshot($backend, $transaction);
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Impossible de préparer le snapshot');
+            $this->expectExceptionMessage('Unable to prepare snapshot');
             $snapshot->capture();
         } finally {
             self::assertSame('must remain untouched', file_get_contents($backend.'/source.txt'));

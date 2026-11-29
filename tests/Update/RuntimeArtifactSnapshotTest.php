@@ -52,7 +52,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Missing runtime backup must abort restoration.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde absente', $error->getMessage());
+                self::assertStringContainsString('missing backup', $error->getMessage());
                 self::assertSame('keep', file_get_contents($component.'/node_modules/original.js'));
             }
         } finally {
@@ -102,7 +102,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Expected missing vendor backup failure.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde absente', $error->getMessage());
+                self::assertStringContainsString('missing backup', $error->getMessage());
                 self::assertSame('after', file_get_contents($backend.'/vendor/original.php'));
             }
         } finally {
@@ -127,7 +127,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Corrupted checkpoint must abort before deleting current files.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée', $error->getMessage());
+                self::assertStringContainsString('altered backup', $error->getMessage());
                 self::assertSame('current mutated state', file_get_contents($component.'/node_modules/pkg/index.js'));
                 self::assertSame('corrupted checkpoint', file_get_contents($transaction.'/runtime/node_modules/pkg/index.js'));
             }
@@ -153,7 +153,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Missing checkpoint file must abort before deleting current files.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée', $error->getMessage());
+                self::assertStringContainsString('altered backup', $error->getMessage());
                 self::assertSame('current mutated state', file_get_contents($component.'/build/index.html'));
             }
         } finally {
@@ -181,7 +181,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('A later corrupted artifact must block all artifact restoration.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée pour build', $error->getMessage());
+                self::assertStringContainsString('altered backup pour build', $error->getMessage());
                 self::assertSame('mutated dependency', file_get_contents($component.'/node_modules/current.js'));
                 self::assertSame('mutated build', file_get_contents($component.'/build/index.html'));
             }
@@ -216,7 +216,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Modified checkpoint directory mode must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée pour build', $error->getMessage());
+                self::assertStringContainsString('altered backup pour build', $error->getMessage());
                 self::assertSame(0777, fileperms($component.'/build') & 0777);
             }
         } finally {
@@ -315,7 +315,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->capture();
                 self::fail('Existing checkpoint path must be refused.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Déplacement snapshot runtime impossible : build', $error->getMessage());
+                self::assertStringContainsString('Unable to move runtime snapshot: build', $error->getMessage());
             }
             self::assertSame('keep', file_get_contents($component.'/node_modules/keep.js'));
             self::assertSame('keep build', file_get_contents($component.'/build/index.html'));
@@ -345,7 +345,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('A tampered moved checkpoint must block rollback.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée', $error->getMessage());
+                self::assertStringContainsString('altered backup', $error->getMessage());
                 self::assertSame('current', file_get_contents($component.'/node_modules/current.js'));
             }
         } finally {
@@ -371,7 +371,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->capture();
                 self::fail('A later symbolic artifact must be checked before moving anything.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Snapshot runtime refusé', $error->getMessage());
+                self::assertStringContainsString('Runtime snapshot refused', $error->getMessage());
             }
             self::assertSame('keep', file_get_contents($component.'/node_modules/keep.js'));
             self::assertFalse($snapshot->hasPendingMoves());
@@ -424,7 +424,7 @@ final class RuntimeArtifactSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('A replaced symbolic link must invalidate the checkpoint.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée pour vendor', $error->getMessage());
+                self::assertStringContainsString('altered backup pour vendor', $error->getMessage());
                 self::assertSame('keep current', file_get_contents($vendor.'/dependency.php'));
             }
         } finally {

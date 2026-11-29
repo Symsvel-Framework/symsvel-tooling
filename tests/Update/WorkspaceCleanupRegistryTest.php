@@ -146,7 +146,7 @@ final class WorkspaceCleanupRegistryTest extends TestCase
                 $registry->enqueue([$backend.'/.symsvel/transactions/update-'.str_repeat('d', 24)]);
             } catch (\RuntimeException $error) {
                 $failed = true;
-                self::assertStringContainsString('Lien symbolique', $error->getMessage());
+                self::assertStringContainsString('Symlink refused', $error->getMessage());
             }
             self::assertTrue($failed);
             self::assertSame('preserve', file_get_contents($outside.'/update-'.str_repeat('d', 24).'/important.txt'));
@@ -182,7 +182,7 @@ final class WorkspaceCleanupRegistryTest extends TestCase
                 (new WorkspaceCleanupRegistry($backend))->cleanup();
             } catch (\RuntimeException $error) {
                 $failed = true;
-                self::assertStringContainsString('Lien symbolique', $error->getMessage());
+                self::assertStringContainsString('Symlink refused', $error->getMessage());
             }
             self::assertTrue($failed);
             self::assertFileDoesNotExist($outside.'/cleanup.lock');
@@ -214,7 +214,7 @@ final class WorkspaceCleanupRegistryTest extends TestCase
             (new WorkspaceCleanupRegistry($backend))->cleanup();
             self::fail('Symlinked cleanup control file must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Lien symbolique interdit', $error->getMessage());
+            self::assertStringContainsString('Symlink refused', $error->getMessage());
         }
     }
 

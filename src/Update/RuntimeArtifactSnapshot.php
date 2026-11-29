@@ -42,12 +42,12 @@ final class RuntimeArtifactSnapshot
             $origin = @stat($this->component);
             $checkpoint = @stat($this->transaction);
             if ($origin === false || $checkpoint === false || $origin['dev'] !== $checkpoint['dev']) {
-                throw new \RuntimeException('Snapshot runtime : déplacement impossible entre volumes.');
+                throw new \RuntimeException('Runtime snapshot: cannot move across volumes.');
             }
             // Validate every root before moving the first one.
             foreach ($this->artifacts as $name) {
                 if (is_link($this->component.'/'.$name)) {
-                    throw new \RuntimeException('Snapshot runtime refusé : lien symbolique : '.$this->component.'/'.$name);
+                    throw new \RuntimeException('Runtime snapshot refused: symlink: '.$this->component.'/'.$name);
                 }
             }
         }
@@ -56,7 +56,7 @@ final class RuntimeArtifactSnapshot
             foreach ($this->artifacts as $name) {
                 $source = $this->component.'/'.$name;
                 if (is_link($source)) {
-                    throw new \RuntimeException('Snapshot runtime refusé : lien symbolique : '.$source);
+                    throw new \RuntimeException('Runtime snapshot refused: symlink: '.$source);
                 }
                 $exists = is_dir($source);
                 $this->present[$name] = $exists;
@@ -68,10 +68,10 @@ final class RuntimeArtifactSnapshot
                     $checkpointRoot = dirname($destination);
                     if (is_link($checkpointRoot)
                         || (!is_dir($checkpointRoot) && !@mkdir($checkpointRoot, 0700, true) && !is_dir($checkpointRoot))) {
-                        throw new \RuntimeException('Répertoire snapshot runtime non fiable : '.$checkpointRoot);
+                        throw new \RuntimeException('Untrusted runtime snapshot directory: '.$checkpointRoot);
                     }
                     if (file_exists($destination) || is_link($destination) || !@rename($source, $destination)) {
-                        throw new \RuntimeException('Déplacement snapshot runtime impossible : '.$name);
+                        throw new \RuntimeException('Unable to move runtime snapshot: '.$name);
                     }
                     $this->moved[$name] = true;
                     // Hash the *moved original*, not an enormous mutable copy.
@@ -82,14 +82,14 @@ final class RuntimeArtifactSnapshot
                         $this->workingCopies[$name] = true;
                         $this->copyTree($destination, $source);
                         if ($this->fingerprint($source) !== $this->fingerprints[$name]) {
-                            throw new \RuntimeException('Snapshot runtime : copie de travail incohérente : '.$name);
+                            throw new \RuntimeException('Runtime snapshot: inconsistent working copy: '.$name);
                         }
                     }
                 } else {
                     $this->copyTree($source, $destination);
                     $this->fingerprints[$name] = $this->fingerprint($source);
                     if ($this->fingerprint($destination) !== $this->fingerprints[$name]) {
-                        throw new \RuntimeException('Snapshot runtime incohérent : '.$name);
+                        throw new \RuntimeException('Inconsistent runtime snapshot: '.$name);
                     }
                 }
             }
@@ -116,7 +116,7 @@ final class RuntimeArtifactSnapshot
                 }
                 if ($errors !== []) {
                     throw new \RuntimeException(
-                        'Capture runtime interrompue ; dossiers non restaurés : '.implode(', ', $errors),
+                        'Runtime capture interrupted; directories not restored: '.implode(', ', $errors),
                         0,
                         $failure,
                     );
@@ -136,10 +136,10 @@ final class RuntimeArtifactSnapshot
     {
         foreach ($this->present as $name => $exists) {
             if ($exists && !is_dir($this->transaction.'/runtime/'.$name)) {
-                throw new \RuntimeException('Rollback runtime impossible : sauvegarde absente pour '.$name);
+                throw new \RuntimeException('Runtime rollback impossible: missing backup for '.$name);
             }
             if ($exists && $this->fingerprint($this->transaction.'/runtime/'.$name) !== $this->fingerprints[$name]) {
-                throw new \RuntimeException('Rollback runtime impossible : sauvegarde altérée pour '.$name);
+                throw new \RuntimeException('Runtime rollback impossible: altered backup for '.$name);
             }
         }
         foreach ($this->present as $name => $exists) {
@@ -151,7 +151,7 @@ final class RuntimeArtifactSnapshot
                 && is_dir($destination) && !is_link($destination)) {
                 $this->restoreWindowsCopy($this->transaction.'/runtime/'.$name, $destination);
                 if ($this->fingerprint($destination) !== $this->fingerprints[$name]) {
-                    throw new \RuntimeException('Rollback runtime incomplet : intégrité non vérifiée pour '.$name);
+                    throw new \RuntimeException('Incomplete runtime rollback: integrity not verified for '.$name);
                 }
                 continue;
             }
@@ -159,14 +159,14 @@ final class RuntimeArtifactSnapshot
             if ($exists) {
                 if ($this->moveOnCapture) {
                     if (!@rename($this->transaction.'/runtime/'.$name, $destination)) {
-                        throw new \RuntimeException('Rollback runtime impossible : déplacement refusé pour '.$name);
+                        throw new \RuntimeException('Runtime rollback impossible: move refused for '.$name);
                     }
                     unset($this->moved[$name]);
                 } else {
                     $this->copyTree($this->transaction.'/runtime/'.$name, $destination);
                 }
                 if ($this->fingerprint($destination) !== $this->fingerprints[$name]) {
-                    throw new \RuntimeException('Rollback runtime incomplet : intégrité non vérifiée pour '.$name);
+                    throw new \RuntimeException('Incomplete runtime rollback: integrity not verified for '.$name);
                 }
             }
         }
@@ -176,7 +176,7 @@ final class RuntimeArtifactSnapshot
     {
         $this->removeTree($this->transaction.'/runtime');
         if (is_dir($this->transaction) && !rmdir($this->transaction)) {
-            throw new \RuntimeException('Nettoyage du snapshot runtime impossible : '.$this->transaction);
+            throw new \RuntimeException('Unable to clean up runtime snapshot: '.$this->transaction);
         }
     }
 
@@ -199,7 +199,7 @@ final class RuntimeArtifactSnapshot
             } else {
                 $hash = hash_file('sha256', $entry->getPathname());
                 if ($hash === false) {
-                    throw new \RuntimeException('Empreinte runtime impossible : '.$path);
+                    throw new \RuntimeException('Unable to fingerprint runtime: '.$path);
                 }
                 $entries[$path] = 'file:'.$hash.':'.($entry->getPerms() & 0777);
             }
@@ -211,10 +211,10 @@ final class RuntimeArtifactSnapshot
     private function copyTree(string $source, string $destination): void
     {
         if (is_link($destination)) {
-            throw new \RuntimeException('Destination runtime symbolique non fiable : '.$destination);
+            throw new \RuntimeException('Untrusted runtime symlink destination: '.$destination);
         }
         if (!is_dir($destination) && !mkdir($destination, 0700, true) && !is_dir($destination)) {
-            throw new \RuntimeException('Création snapshot runtime impossible : '.$destination);
+            throw new \RuntimeException('Unable to create runtime snapshot: '.$destination);
         }
         foreach (new \FilesystemIterator($source) as $entry) {
             if (LocalMetadata::isIgnored($entry)) {
@@ -223,16 +223,16 @@ final class RuntimeArtifactSnapshot
             $target = $destination.'/'.$entry->getFilename();
             if ($entry->isLink()) {
                 if (!symlink((string) readlink($entry->getPathname()), $target)) {
-                    throw new \RuntimeException('Copie lien runtime impossible : '.$target);
+                    throw new \RuntimeException('Unable to copy runtime symlink: '.$target);
                 }
             } elseif ($entry->isDir()) {
                 $this->copyTree($entry->getPathname(), $target);
             } elseif (!copy($entry->getPathname(), $target) || !chmod($target, $entry->getPerms() & 0777)) {
-                throw new \RuntimeException('Copie fichier runtime impossible : '.$target);
+                throw new \RuntimeException('Unable to copy runtime file: '.$target);
             }
         }
         if (!chmod($destination, fileperms($source) & 0777)) {
-            throw new \RuntimeException('Permissions répertoire runtime impossibles : '.$destination);
+            throw new \RuntimeException('Unable to set runtime directory permissions: '.$destination);
         }
     }
 
@@ -244,7 +244,7 @@ final class RuntimeArtifactSnapshot
         $expected = $parent === false ? '' : $parent.DIRECTORY_SEPARATOR.basename($destination);
         if ($actual === false || is_link($destination)
             || strcasecmp(str_replace('\\', '/', $actual), str_replace('\\', '/', $expected)) !== 0) {
-            throw new \RuntimeException('Rollback runtime : chemin redirigé refusé : '.$destination);
+            throw new \RuntimeException('Runtime rollback: redirected path refused: '.$destination);
         }
         $saved = [];
         foreach (new \FilesystemIterator($source) as $entry) {
@@ -267,7 +267,7 @@ final class RuntimeArtifactSnapshot
                 }
                 $this->removeWindowsEntry($to);
                 if (!symlink((string) readlink($from), $to)) {
-                    throw new \RuntimeException('Restauration lien runtime impossible : '.$to);
+                    throw new \RuntimeException('Unable to restore runtime symlink: '.$to);
                 }
             } elseif (is_dir($from)) {
                 if (!is_dir($to) || is_link($to)) {
@@ -284,13 +284,13 @@ final class RuntimeArtifactSnapshot
                 }
                 $this->removeWindowsEntry($to);
                 if (!copy($from, $to) || !chmod($to, fileperms($from) & 0777)) {
-                    throw new \RuntimeException('Restauration fichier runtime impossible : '.$to);
+                    throw new \RuntimeException('Unable to restore runtime file: '.$to);
                 }
             }
         }
         if ((fileperms($source) & 0777) !== (fileperms($destination) & 0777)
             && !chmod($destination, fileperms($source) & 0777)) {
-            throw new \RuntimeException('Restauration permissions runtime impossible : '.$destination);
+            throw new \RuntimeException('Unable to restore runtime permissions: '.$destination);
         }
     }
 
@@ -298,7 +298,7 @@ final class RuntimeArtifactSnapshot
     {
         if (is_link($path)) {
             if (!@unlink($path) && !@rmdir($path)) {
-                throw new \RuntimeException('Suppression lien runtime impossible : '.$path);
+                throw new \RuntimeException('Unable to remove runtime symlink: '.$path);
             }
         } elseif (file_exists($path)) {
             NativeTreeRemoval::remove($path);
@@ -309,7 +309,7 @@ final class RuntimeArtifactSnapshot
     {
         if (is_link($path) || is_file($path)) {
             if (!unlink($path)) {
-                throw new \RuntimeException('Suppression runtime impossible : '.$path);
+                throw new \RuntimeException('Unable to remove runtime: '.$path);
             }
             return;
         }
@@ -320,7 +320,7 @@ final class RuntimeArtifactSnapshot
             $this->removeTree($entry->getPathname());
         }
         if (!rmdir($path)) {
-            throw new \RuntimeException('Suppression runtime impossible : '.$path);
+            throw new \RuntimeException('Unable to remove runtime: '.$path);
         }
     }
 }

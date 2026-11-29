@@ -52,7 +52,7 @@ PHP
             (new ComponentLifecycleInstaller())->install($this->workspace.'/backend', 'app');
             self::fail('A symbolic workspace component must prevent snapshot capture.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Snapshot refusé', $error->getMessage());
+            self::assertStringContainsString('Snapshot refused', $error->getMessage());
         }
 
         self::assertDirectoryDoesNotExist($this->workspace.'/app');

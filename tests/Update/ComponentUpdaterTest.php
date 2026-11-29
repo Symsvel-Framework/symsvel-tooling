@@ -118,7 +118,7 @@ final class ComponentUpdaterTest extends TestCase
             $this->updater()->update($this->workspace.'/backend', 'app');
             self::fail('A symbolic runtime dependency directory must abort capture.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Snapshot runtime refusé', $error->getMessage());
+            self::assertStringContainsString('Runtime snapshot refused', $error->getMessage());
         }
 
         self::assertSame('before', file_get_contents($this->component.'/README.md'));

@@ -66,7 +66,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 self::fail('Expected snapshot failure.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString('Initial snapshot incomplete', $error->getMessage());
-                self::assertStringContainsString('Snapshot runtime refusé : lien symbolique', $error->getMessage());
+                self::assertStringContainsString('Runtime snapshot refused: symlink', $error->getMessage());
                 self::assertStringContainsString('/vendor', $error->getMessage());
                 self::assertInstanceOf(\RuntimeException::class, $error->getPrevious());
                 self::assertCount(1, glob($this->backend.'/.symsvel/transactions/*'));

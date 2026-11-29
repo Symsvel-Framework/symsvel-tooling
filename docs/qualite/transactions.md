@@ -23,3 +23,7 @@ Après une opération réussie, le registre `backend/.symsvel/cleanup-pending.js
 Les tests automatisés utilisent notamment des dépôts Git locaux pour éprouver Composer et les sources natives. Ils ne prouvent pas l'accès aux dépôts GitHub/Satis officiels ni le parcours complet CLI/Setup Wizard. La CI des PR est un jalon ; les crash-tests XT et les scénarios de rollback dégradé restent requis avant validation finale.
 
 Voir [le lanceur Composer](../composer-transactions.md) et [le diagnostic](incidents.md).
+
+## Technical diagnostics (ADR 0012)
+
+Global database checkpoint, source and runtime snapshot, and deferred cleanup registry errors are reported in English. Backup validation, rollback order, redaction of database credentials and the prohibition on cleaning up incomplete recovery checkpoints remain unchanged.
