@@ -17,17 +17,17 @@ final class SvelteFileRegistry
     /** @return array<string, string> */
     public function read(string $backend): array
     {
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         $registry = $backend.'/.symsvel/svelte-files.json';
         if (is_link($registry)) {
-            throw new \RuntimeException('Registre Svelte symbolique interdit.');
+            throw new \RuntimeException('Symlinked Svelte registry refused.');
         }
         if (!is_file($registry)) {
             return [];
         }
         $entries = json_decode((string) file_get_contents($registry), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($entries) || ($entries !== [] && array_is_list($entries))) {
-            throw new \RuntimeException('Registre Svelte invalide.');
+            throw new \RuntimeException('Invalid Svelte registry.');
         }
 
         $workspace = dirname($backend);
@@ -35,7 +35,7 @@ final class SvelteFileRegistry
         $legacyRoot = null;
         foreach ($entries as $key => $hash) {
             if (!is_string($key) || !is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
-                throw new \RuntimeException('Entrée de registre invalide.');
+                throw new \RuntimeException('Invalid registry entry.');
             }
             $relative = $key;
             if (str_starts_with($key, '/')) {
@@ -45,20 +45,20 @@ final class SvelteFileRegistry
                     // Legacy absolute paths from another checkout. Never open
                     // the original path; rebase only a recognized managed suffix.
                     if (!preg_match('~^(.+)/(bo|app|front)/src/(lib|routes)/(.+)$~D', $key, $matches)) {
-                        throw new \RuntimeException('Entrée de registre invalide.');
+                        throw new \RuntimeException('Invalid registry entry.');
                     }
                     $root = $matches[1];
                     if (str_contains($root, '\\') || str_contains($root, "\0")
                         || preg_match('~(?:^|/)\.\.?(?:/|$)~', $root)
                         || ($legacyRoot !== null && $legacyRoot !== $root)) {
-                        throw new \RuntimeException('Origine de registre Svelte incohérente.');
+                        throw new \RuntimeException('Inconsistent Svelte registry origin.');
                     }
                     $legacyRoot = $root;
                     $relative = $matches[2].'/src/'.$matches[3].'/'.$matches[4];
                 }
             }
             if (!self::isManagedRelativePath($relative) || isset($normalized[$relative])) {
-                throw new \RuntimeException('Entrée de registre invalide.');
+                throw new \RuntimeException('Invalid registry entry.');
             }
             $normalized[$relative] = $hash;
         }

@@ -88,3 +88,5 @@ Le test \`TranslationFilePublisherTest\` contrôle publication, remplacement, ab
 In accordance with ADR 0012, the native Tooling console commands use English for help, progress, warnings and errors, including installation, module synchronization, migration compilation and recovery, removal, cleanup and Setup finalization. Command names, options, exit codes, JSON keys, migration journal states and confirmation fingerprints are unchanged. External process output and application-facing translations are not rewritten. Lower-level service diagnostics are audited separately.
 
 The regression assertions for missing database configuration and mandatory removal confirmation verify the English diagnostics while preserving the original refusal behavior.
+
+The lower-level Svelte and Composer route synchronization services and Svelte ownership registry now emit English diagnostics as well. Generated application content, translation dictionaries, registry keys and conflict refusal behavior remain unchanged.

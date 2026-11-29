@@ -104,7 +104,7 @@ final class ComposerModuleRouteSynchronizerTest extends TestCase
             $sync->sync($this->backend);
             self::fail('A locally modified route must fail closed.');
         } catch (\RuntimeException $e) {
-            self::assertStringContainsString('modifié', $e->getMessage());
+            self::assertStringContainsString('Generated route import modified or missing', $e->getMessage());
         }
         self::assertStringContainsString('local change', (string) file_get_contents($path));
     }

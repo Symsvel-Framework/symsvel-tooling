@@ -152,3 +152,5 @@ sont requis avant d'en déclarer la validation opérationnelle.
 ### Diagnostics techniques (ADR 0012)
 
 Les erreurs de validation des manifestes, découverte des modules, résolution des dépendances et bundles, publication de l’inventaire et de la carte des bundles sont émises en anglais. Le contrat des modules, les contraintes Composer, les chemins et les protections d’écriture ne changent pas. Les dictionnaires d’interface ne sont pas modifiés.
+
+La synchronisation Svelte, son registre de propriété et la synchronisation des routes Composer émettent également leurs exceptions techniques en anglais. Le contenu des dictionnaires et routes générés, les empreintes, la compatibilité des anciens registres et les protections des fichiers locaux restent identiques.

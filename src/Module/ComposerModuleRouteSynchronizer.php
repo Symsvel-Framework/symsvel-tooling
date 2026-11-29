@@ -18,27 +18,27 @@ final class ComposerModuleRouteSynchronizer
     /** @return array{written: int, removed: int, external: int} */
     public function sync(string $backend): array
     {
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         $routes = $backend.'/config/routes';
         $stateDir = $backend.'/.symsvel';
         $stateFile = $stateDir.'/composer-routes.json';
         foreach ([$backend.'/config', $routes, $stateDir] as $directory) {
             if (is_link($directory)) {
-                throw new \RuntimeException('Répertoire de routes ou registre symbolique interdit : '.$directory);
+                throw new \RuntimeException('Symlinked route or registry directory refused: '.$directory);
             }
         }
         if (!is_dir($routes)) {
-            throw new \RuntimeException('Répertoire config/routes Symfony introuvable.');
+            throw new \RuntimeException('Symfony config/routes directory not found.');
         }
         if (is_link($stateFile) || (file_exists($stateFile) && !is_file($stateFile))) {
-            throw new \RuntimeException('Registre de propriété des routes invalide.');
+            throw new \RuntimeException('Invalid route ownership registry.');
         }
         $previous = [];
         if (is_file($stateFile)) {
             $data = json_decode((string) file_get_contents($stateFile), true, 16, JSON_THROW_ON_ERROR);
             if (!is_array($data) || ($data['schema'] ?? null) !== 1 || !is_array($data['files'] ?? null)
                 || ($data['files'] !== [] && array_is_list($data['files']))) {
-                throw new \RuntimeException('Format de registre de routes invalide.');
+                throw new \RuntimeException('Invalid route registry format.');
             }
             $previous = $data['files'];
         }
@@ -47,11 +47,11 @@ final class ComposerModuleRouteSynchronizer
         foreach ($previous as $relative => $hash) {
             if (!is_string($relative) || !preg_match('~^config/routes/[a-z][a-z0-9-]*\.yaml$~D', $relative)
                 || !is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
-                throw new \RuntimeException('Entrée de registre de routes invalide.');
+                throw new \RuntimeException('Invalid route registry entry.');
             }
             $path = $backend.'/'.$relative;
             if (!is_file($path) || is_link($path) || !hash_equals($hash, (string) hash_file('sha256', $path))) {
-                throw new \RuntimeException('Import de routes généré modifié ou absent : '.$relative);
+                throw new \RuntimeException('Generated route import modified or missing: '.$relative);
             }
         }
 
@@ -67,7 +67,7 @@ final class ComposerModuleRouteSynchronizer
                 continue; // No explicit route declaration: never discover routes implicitly.
             }
             if (is_link($recipe)) {
-                throw new \RuntimeException('Déclaration de routes symbolique interdite : '.$slug);
+                throw new \RuntimeException('Symlinked route declaration refused: '.$slug);
             }
             $declaration = json_decode((string) file_get_contents($recipe), true, 32, JSON_THROW_ON_ERROR);
             $lines = $declaration['manifests']['symsvel-framework/module-'.$slug]
@@ -81,7 +81,7 @@ final class ComposerModuleRouteSynchronizer
                 || !in_array($slug.':', $lines, true)
                 || !in_array('    type: attribute', $lines, true)
                 || !in_array('        namespace: '.$namespace, $lines, true)) {
-                throw new \RuntimeException('Déclaration Flex de routes invalide : '.$slug);
+                throw new \RuntimeException('Invalid Flex route declaration: '.$slug);
             }
             $controllers = $module['path'].'/back/src/Controller';
             if (!is_dir($controllers)) {
@@ -93,7 +93,7 @@ final class ComposerModuleRouteSynchronizer
             );
             foreach ($iterator as $controller) {
                 if ($controller->isLink()) {
-                    throw new \RuntimeException('Contrôleur symbolique interdit : '.$slug);
+                    throw new \RuntimeException('Symlinked controller refused: '.$slug);
                 }
                 if ($controller->isFile() && $controller->getExtension() === 'php') {
                     $hasController = true;
@@ -117,7 +117,7 @@ final class ComposerModuleRouteSynchronizer
         foreach ($desired as $relative => $content) {
             $path = $backend.'/'.$relative;
             if (is_link($path) || (file_exists($path) && !is_file($path))) {
-                throw new \RuntimeException('Import de routes non régulier : '.$relative);
+                throw new \RuntimeException('Route import is not a regular file: '.$relative);
             }
             if (is_file($path) && !array_key_exists($relative, $previous)) {
                 // Flex or the application owns this import: never overwrite or adopt.
@@ -132,10 +132,10 @@ final class ComposerModuleRouteSynchronizer
         $removals = array_diff(array_keys($previous), array_keys($next));
 
         if (is_link($stateDir) || (file_exists($stateDir) && !is_dir($stateDir))) {
-            throw new \RuntimeException('Répertoire de registre invalide.');
+            throw new \RuntimeException('Invalid registry directory.');
         }
         if (!is_dir($stateDir) && !mkdir($stateDir, 0775) && !is_dir($stateDir)) {
-            throw new \RuntimeException('Création du registre impossible.');
+            throw new \RuntimeException('Unable to create registry.');
         }
         // Each file is installed atomically. The enclosing CLI Composer transaction
         // checkpoints both config/routes and .symsvel for recovery on I/O failures.
@@ -144,7 +144,7 @@ final class ComposerModuleRouteSynchronizer
         }
         foreach ($removals as $relative) {
             if (!unlink($backend.'/'.$relative)) {
-                throw new \RuntimeException('Impossible de retirer un import de routes : '.$relative);
+                throw new \RuntimeException('Unable to remove route import: '.$relative);
             }
         }
         ksort($next);
@@ -160,11 +160,11 @@ final class ComposerModuleRouteSynchronizer
     {
         $tmp = tempnam(dirname($path), '.symsvel-route-');
         if ($tmp === false) {
-            throw new \RuntimeException('Fichier temporaire de routes indisponible.');
+            throw new \RuntimeException('Temporary route file unavailable.');
         }
         try {
             if (file_put_contents($tmp, $content) === false || !chmod($tmp, 0644) || !rename($tmp, $path)) {
-                throw new \RuntimeException('Publication de routes impossible : '.$path);
+                throw new \RuntimeException('Unable to publish routes: '.$path);
             }
         } finally {
             if (is_file($tmp)) {
