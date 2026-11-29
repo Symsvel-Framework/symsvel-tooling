@@ -115,7 +115,7 @@ final class ModuleMigrationExecutor
     public function execute(string $backend, string $version, string $direction): void
     {
         if (!in_array($direction, ['up', 'down'], true)) {
-            throw new \InvalidArgumentException('Direction Doctrine invalide.');
+            throw new \InvalidArgumentException('Invalid Doctrine direction.');
         }
         $process = new Process(
             [PhpCliExecutableResolver::resolve(), 'bin/console', 'doctrine:migrations:execute', $version, '--'.$direction, '--no-interaction'],

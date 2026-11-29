@@ -143,3 +143,5 @@ Composer transaction, manifest snapshot, workspace source and runtime artifact s
 The runtime rollback, required-native-module removal refusal, symlinked transaction manifest and symlinked migration recovery directory tests assert the English diagnostics while retaining their existing behavioral and filesystem checks.
 
 Module discovery and dependency planning now emit English technical diagnostics, including missing or invalid Composer metadata. The transaction runner regression tests assert these messages while retaining their rollback and filesystem checks; no Composer or module installation behavior is changed.
+
+Migration execution and recovery service diagnostics are in English. The runner continues to recognize the historical French incomplete-rollback warning as well as its English equivalent, under the same verified restoration conditions. Recovery journal formats and compensation behavior are unchanged.

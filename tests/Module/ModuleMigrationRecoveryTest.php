@@ -66,7 +66,7 @@ PHP);
         ], JSON_THROW_ON_ERROR));
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('incertain');
+            $this->expectExceptionMessage('Uncertain recovery state: manual verification required');
             (new ModuleMigrationRecovery())->recover($root, $root, new ModuleMigrationExecutor());
         } finally {
             unlink($journal);
