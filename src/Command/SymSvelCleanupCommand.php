@@ -12,7 +12,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
 
-#[AsCommand(name: 'symsvel:cleanup', description: 'Nettoie les checkpoints des mises à jour SymSvel terminées')]
+#[AsCommand(name: 'symsvel:cleanup', description: 'Clean up checkpoints from completed SymSvel updates')]
 final class SymSvelCleanupCommand extends Command
 {
     public function __construct(
@@ -27,10 +27,10 @@ final class SymSvelCleanupCommand extends Command
         try {
             $result = (new WorkspaceCleanupRegistry($this->projectDir))->cleanup();
             if ($result['errors'] !== []) {
-                $io->warning('Nettoyage partiel : '.implode(' ; ', $result['errors']));
+                $io->warning('Partial cleanup: '.implode(' ; ', $result['errors']));
                 return Command::FAILURE;
             }
-            $io->success(sprintf('Nettoyage terminé : %d cible(s) supprimée(s), %d transaction(s) en attente.', $result['removed'], $result['remaining']));
+            $io->success(sprintf('Cleanup complete: %d target(s) removed, %d pending transaction(s).', $result['removed'], $result['remaining']));
             return Command::SUCCESS;
         } catch (\Throwable $failure) {
             $io->error($failure->getMessage());

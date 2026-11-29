@@ -43,17 +43,17 @@ final class SymSvelModuleMigrateCommand extends Command
             $workspace = $input->getOption('workspace');
             if ($workspace === null) {
                 if (basename(rtrim($this->projectDir, '/')) !== 'backend') {
-                    throw new \InvalidArgumentException('Indiquez --workspace ou exécutez depuis backend/.');
+                    throw new \InvalidArgumentException('Specify --workspace or run from backend/.');
                 }
                 $workspace = dirname($this->projectDir);
             }
             $cwd = $input->getOption('cwd') ?? getcwd();
             if (!is_string($cwd) || $cwd === '') {
-                throw new \InvalidArgumentException('Répertoire de travail invalide.');
+                throw new \InvalidArgumentException('Invalid working directory.');
             }
             $manager = $this->doctrine->getManager();
             if (!method_exists($manager, 'getConnection')) {
-                throw new \RuntimeException('EntityManager Doctrine requis.');
+                throw new \RuntimeException('Doctrine EntityManager required.');
             }
             $result = $this->generator->generate(
                 (string) $workspace,
@@ -63,11 +63,11 @@ final class SymSvelModuleMigrateCommand extends Command
                 $manager->getConnection(),
             );
             if (!$result['changed']) {
-                $io->success('Aucune nouvelle migration.');
+                $io->success('No new migration.');
                 return Command::SUCCESS;
             }
             foreach ($result['paths'] ?? [$result['path']] as $path) {
-                $io->success('Migration source créée : '.$path);
+                $io->success('Migration source created: '.$path);
             }
             return Command::SUCCESS;
         } catch (\Throwable $exception) {

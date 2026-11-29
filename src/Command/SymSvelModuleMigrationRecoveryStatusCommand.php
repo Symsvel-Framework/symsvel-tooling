@@ -33,11 +33,11 @@ final class SymSvelModuleMigrationRecoveryStatusCommand extends Command
         $workspace = (string) ($input->getOption('workspace') ?? dirname($this->projectDir));
         $path = rtrim($workspace, '/').'/.symsvel/migration-recovery.json';
         if (is_link($path)) {
-            $io->error('Journal de récupération symbolique interdit.');
+            $io->error('Recovery journal cannot be a symlink.');
             return Command::FAILURE;
         }
         if (!is_file($path)) {
-            $io->success('Aucune récupération en attente.');
+            $io->success('No pending recovery.');
             return Command::SUCCESS;
         }
         try {
@@ -51,16 +51,16 @@ final class SymSvelModuleMigrationRecoveryStatusCommand extends Command
                 || array_filter($data['planned'], static fn (mixed $v): bool => !is_string($v)) !== []
                 || array_filter($data['completed'], static fn (mixed $v): bool => !is_string($v)) !== []
                 || (!is_null($data['in_flight'] ?? null) && !is_string($data['in_flight']))) {
-                throw new \RuntimeException('Format du journal invalide.');
+                throw new \RuntimeException('Invalid journal format.');
             }
             if ($input->getOption('json')) {
                 $output->writeln(json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
             } else {
-                $io->warning('Récupération requise : '.$data['state']);
-                $io->text('Versions terminées : '.implode(', ', $data['completed']));
-                $io->text('Version interrompue : '.($data['in_flight'] ?? 'aucune'));
-                $io->text('Compensations confirmées : '.implode(', ', $data['rolled_back'] ?? []));
-                $io->text('Ne supprimez pas le journal avant vérification des versions Doctrine et de la base.');
+                $io->warning('Recovery required: '.$data['state']);
+                $io->text('Completed versions: '.implode(', ', $data['completed']));
+                $io->text('Interrupted version: '.($data['in_flight'] ?? 'none'));
+                $io->text('Confirmed rollbacks: '.implode(', ', $data['rolled_back'] ?? []));
+                $io->text('Do not delete the journal before checking Doctrine versions and the database.');
             }
             return Command::FAILURE;
         } catch (\Throwable $exception) {

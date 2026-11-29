@@ -12,7 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-#[AsCommand(name: 'symsvel:module:sync:svelte', description: 'Synchronise les fichiers et routes Svelte des modules Composer')]
+#[AsCommand(name: 'symsvel:module:sync:svelte', description: 'Synchronize Svelte files and routes from Composer modules')]
 final class SymSvelModuleSyncSvelteCommand extends Command
 {
     public function __construct(
@@ -27,7 +27,7 @@ final class SymSvelModuleSyncSvelteCommand extends Command
         $io = new SymfonyStyle($input, $output);
         try {
             $result = $this->synchronizer->sync($this->projectDir);
-            $io->success(sprintf('Svelte synchronisé : %d fichiers écrits, %d supprimés.', $result['written'], $result['removed']));
+            $io->success(sprintf('Svelte synchronized: %d files written, %d removed.', $result['written'], $result['removed']));
             return Command::SUCCESS;
         } catch (\Throwable $exception) {
             $io->error($exception->getMessage());

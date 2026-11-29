@@ -108,7 +108,7 @@ PHP
             self::assertSame(1, $tester->execute([]));
             self::assertSame(SetupState::PENDING, $state->read($root));
             self::assertSame(['doctrine:database:create --if-not-exists --no-interaction'], file($root.'/backend/commands.log', FILE_IGNORE_NEW_LINES));
-            self::assertStringContainsString('Création BDD impossible', $tester->getDisplay());
+            self::assertStringContainsString('Database creation failed', $tester->getDisplay());
         } finally {
             @unlink($root.'/.symsvel/setup.json');
             @rmdir($root.'/.symsvel');
@@ -174,7 +174,7 @@ PHP
             $tester = new CommandTester(new SymSvelSetupFinalizeCommand($root.'/backend'));
             self::assertSame(1, $tester->execute([]));
             self::assertSame(SetupState::PENDING, $state->read($root));
-            self::assertStringContainsString('Création BDD impossible', $tester->getDisplay());
+            self::assertStringContainsString('Database creation failed', $tester->getDisplay());
         } finally {
             @unlink($root.'/.symsvel/setup.json');
             @rmdir($root.'/.symsvel');
@@ -295,7 +295,7 @@ PHP
             $tester = new CommandTester(new SymSvelSetupFinalizeCommand($root.'/backend'));
             self::assertSame(1, $tester->execute([]));
             self::assertSame(SetupState::PENDING, $state->read($root));
-            self::assertStringContainsString('Récupération de migrations', $tester->getDisplay());
+            self::assertStringContainsString('Pending migration recovery', $tester->getDisplay());
         } finally {
             @unlink($root.'/.symsvel/migration-recovery.json');
             @unlink($root.'/.symsvel/setup.json');
@@ -356,7 +356,7 @@ PHP
         try {
             $tester = new CommandTester(new SymSvelSetupFinalizeCommand($root.'/backend'));
             self::assertSame(1, $tester->execute([]));
-            self::assertStringContainsString('Setup non initialisé', $tester->getDisplay());
+            self::assertStringContainsString('Setup not initialized', $tester->getDisplay());
         } finally {
             rmdir($root.'/backend');
             rmdir($root);

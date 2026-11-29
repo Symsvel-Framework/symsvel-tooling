@@ -12,7 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-#[AsCommand(name: 'symsvel:update', description: 'Met à jour les composants SymSvel en local')]
+#[AsCommand(name: 'symsvel:update', description: 'Update local SymSvel components')]
 final class SymSvelUpdateCommand extends Command
 {
     public function __construct(
@@ -27,7 +27,7 @@ final class SymSvelUpdateCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         $started = microtime(true);
-        $io->title('Mise à jour SymSvel');
+        $io->title('SymSvel update');
         try {
             $this->updater->update($this->projectDir, $this->environment, static function (string $message) use ($io): void {
                 $io->writeln('  '.$message);
@@ -36,7 +36,7 @@ final class SymSvelUpdateCommand extends Command
             $io->error($exception->getMessage());
             return Command::FAILURE;
         }
-        $io->success(sprintf('Mise à jour locale terminée en %.1f s.', microtime(true) - $started));
+        $io->success(sprintf('Local update completed in %.1f s.', microtime(true) - $started));
         return Command::SUCCESS;
     }
 }

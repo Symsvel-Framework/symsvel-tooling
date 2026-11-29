@@ -26,9 +26,9 @@ final class SymSvelDocumentationSyncCommand extends Command
     {
         $result = $this->assembler->assemble($this->projectDir);
         $output->writeln(sprintf(
-            '<info>Documentation : %d pages, %s.</info>',
+            '<info>Documentation: %d pages, %s.</info>',
             $result['pages'],
-            $result['changed'] ? 'assemblage publié' : 'inchangée',
+            $result['changed'] ? 'assembly published' : 'unchanged',
         ));
         return Command::SUCCESS;
     }
