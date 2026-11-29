@@ -24,7 +24,7 @@ final class WorkspaceNativePreparation
         foreach (['bo', 'app', 'front'] as $component) {
             $directory = $root.'/'.$component;
             if (is_link($directory)) {
-                throw new \RuntimeException('Composant symbolique refusé : '.$component);
+                throw new \RuntimeException('Symlinked component refused: '.$component);
             }
             if (!is_dir($directory)) {
                 continue;

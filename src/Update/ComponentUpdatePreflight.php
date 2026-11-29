@@ -40,7 +40,7 @@ final class ComponentUpdatePreflight
     {
         if ($plan['conflicts'] !== []) {
             throw new \RuntimeException(
-                "Mise à jour native refusée : conflits détectés avant toute modification :\n - "
+                "Native update refused: conflicts detected before any changes:\n - "
                 .implode("\n - ", $plan['conflicts']),
             );
         }

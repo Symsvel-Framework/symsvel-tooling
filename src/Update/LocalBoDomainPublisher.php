@@ -12,7 +12,7 @@ final class LocalBoDomainPublisher
 {
     public function publish(string $backend): bool
     {
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         $workspace = dirname($backend);
         $privateDirectory = $workspace.'/.symsvel';
         $source = $privateDirectory.'/project.json';
@@ -25,12 +25,12 @@ final class LocalBoDomainPublisher
             return false;
         }
         if (!is_file($source) || !is_readable($source) || !is_file($target) || !is_readable($target)) {
-            throw new \RuntimeException('Publication domaine BO : fichier invalide.');
+            throw new \RuntimeException('BO domain publication: invalid file.');
         }
 
         $metadata = json_decode((string) file_get_contents($source), true, 32, JSON_THROW_ON_ERROR);
         if (!is_array($metadata) || ($metadata['schema'] ?? null) !== 1) {
-            throw new \RuntimeException('Publication domaine BO : métadonnées Setup invalides.');
+            throw new \RuntimeException('BO domain publication: invalid Setup metadata.');
         }
         $domain = $metadata['local_domain'] ?? null;
         if ($domain === null) {
@@ -38,7 +38,7 @@ final class LocalBoDomainPublisher
         }
         if (!is_string($domain) ||
             !preg_match('/^(?=.{1,253}$)[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?)*$/D', $domain)) {
-            throw new \RuntimeException('Publication domaine BO : domaine Setup invalide.');
+            throw new \RuntimeException('BO domain publication: invalid Setup domain.');
         }
 
         $existing = (string) file_get_contents($target);
@@ -64,7 +64,7 @@ final class LocalBoDomainPublisher
             $mode = fileperms($target);
             if ($mode === false || !chmod($temp, $mode & 0777)
                 || file_put_contents($temp, $next) === false || !rename($temp, $target)) {
-                throw new \RuntimeException('Publication domaine BO : écriture atomique impossible.');
+                throw new \RuntimeException('BO domain publication: atomic write failed.');
             }
         } finally {
             if (is_file($temp)) {

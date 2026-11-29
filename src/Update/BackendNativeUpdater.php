@@ -22,15 +22,15 @@ final class BackendNativeUpdater
         $backend = $this->backend($backend);
         $manifest = new ComponentManifest($backend);
         if ($manifest->get('back') !== null) {
-            throw new \RuntimeException('Provenance native Back déjà enregistrée.');
+            throw new \RuntimeException('Native Back provenance already recorded.');
         }
         if (!is_dir($backend.'/.git') || is_link($backend.'/.git')
             || realpath(trim($this->git($backend, ['rev-parse', '--show-toplevel']))) !== $backend) {
-            throw new \RuntimeException('Checkout source Back absent : Composer doit conserver le Git natif.');
+            throw new \RuntimeException('Back source checkout missing: Composer must retain native Git metadata.');
         }
         $origin = trim($this->git($backend, ['remote', 'get-url', 'origin']));
         if (!preg_match('~^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)Symsvel-Framework/symsvel-back(?:\.git)?$~iD', $origin)) {
-            throw new \RuntimeException('Provenance Back non officielle.');
+            throw new \RuntimeException('Unofficial Back provenance.');
         }
         $revision = trim($this->git($backend, ['rev-parse', 'HEAD']));
         $manifest->set('back', $revision, $this->nativeFiles($backend), $this->git($backend, ['show', 'HEAD:composer.json']));
@@ -45,7 +45,7 @@ final class BackendNativeUpdater
         $channel = ProjectChannel::read($backend);
         $baseline = (new ComponentManifest($backend))->get('back');
         if ($baseline === null || !is_string($baseline['composer'] ?? null)) {
-            throw new \RuntimeException('Provenance native Back absente : mise à jour automatique refusée.');
+            throw new \RuntimeException('Native Back provenance missing: automatic update refused.');
         }
         // Older manifests tracked .env as a native file. Flex and the project
         // own it after creation; drop only that legacy entry from the plan,
@@ -53,19 +53,19 @@ final class BackendNativeUpdater
         unset($baseline['files']['.env']);
         foreach (array_keys($baseline['files']) as $path) {
             if (!$this->managed($path)) {
-                throw new \RuntimeException('Chemin Back protégé dans la provenance : '.$path);
+                throw new \RuntimeException('Protected Back path in provenance: '.$path);
             }
         }
         $temporary = sys_get_temp_dir().'/symsvel-back-'.bin2hex(random_bytes(16));
         if (!mkdir($temporary, 0700)) {
-            throw new \RuntimeException('Répertoire amont Back indisponible.');
+            throw new \RuntimeException('Upstream Back directory unavailable.');
         }
         try {
             $upstream = $temporary.'/upstream';
             $revision = $this->source->fetch('back', $upstream, $channel);
             if ($revision === $baseline['revision']) {
                 if ($progress !== null) {
-                    $progress('Back est déjà à jour : '.$revision.PHP_EOL);
+                    $progress('Back is already up to date: '.$revision.PHP_EOL);
                 }
                 return;
             }
@@ -75,16 +75,16 @@ final class BackendNativeUpdater
                 $target = $backend.'/'.$path;
                 for ($parent = dirname($target); $parent !== $backend; $parent = dirname($parent)) {
                     if (is_link($parent) || is_file($parent)) {
-                        throw new \RuntimeException('Chemin Back non fiable : '.$path);
+                        throw new \RuntimeException('Untrusted Back path: '.$path);
                     }
                 }
                 if (is_link($target) || (file_exists($target) && !is_file($target))) {
-                    throw new \RuntimeException('Fichier Back non fiable : '.$path);
+                    throw new \RuntimeException('Untrusted Back file: '.$path);
                 }
                 if (is_file($target)) {
                     $hash = hash_file('sha256', $target);
                     if ($hash === false) {
-                        throw new \RuntimeException('Empreinte locale impossible : '.$path);
+                        throw new \RuntimeException('Unable to compute local fingerprint: '.$path);
                     }
                     $local[$path] = $hash;
                 }
@@ -94,7 +94,7 @@ final class BackendNativeUpdater
             $preflight->assertSafe($plan);
             $composerPath = $backend.'/composer.json';
             if (is_link($composerPath) || !is_file($composerPath)) {
-                throw new \RuntimeException('composer.json local non fiable.');
+                throw new \RuntimeException('Untrusted local composer.json.');
             }
             $current = (string) file_get_contents($composerPath);
             $nativeComposer = $this->git($upstream, ['show', 'HEAD:composer.json']);
@@ -111,11 +111,11 @@ final class BackendNativeUpdater
     private function backend(string $backend): string
     {
         if (is_link($backend)) {
-            throw new \RuntimeException('Backend symbolique refusé.');
+            throw new \RuntimeException('Symlinked backend refused.');
         }
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         if (basename($backend) !== 'backend' || !is_file($backend.'/composer.json') || is_link($backend.'/composer.json')) {
-            throw new \RuntimeException('Arborescence backend invalide.');
+            throw new \RuntimeException('Invalid backend layout.');
         }
         return $backend;
     }
@@ -129,14 +129,14 @@ final class BackendNativeUpdater
                 continue;
             }
             if (!preg_match('/^([0-9]+) blob [a-f0-9]+\t(.+)$/sD', $entry, $parts)) {
-                throw new \RuntimeException('Entrée Git native Back non prise en charge.');
+                throw new \RuntimeException('Unsupported native Back Git entry.');
             }
             $path = $parts[2];
             if (!$this->managed($path)) {
                 continue;
             }
             if (!in_array($parts[1], ['100644', '100755'], true)) {
-                throw new \RuntimeException('Fichier Git natif Back non ordinaire : '.$path);
+                throw new \RuntimeException('Non-regular native Back Git file: '.$path);
             }
             $result[$path] = hash('sha256', $this->git($checkout, ['show', 'HEAD:'.$path]));
         }

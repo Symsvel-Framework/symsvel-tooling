@@ -17,12 +17,12 @@ final class ProjectChannel
         $directory = $backend.'/.symsvel';
         $path = $directory.'/project.json';
         if (is_link($directory) || is_link($path) || !is_file($path)) {
-            throw new \RuntimeException('Canal SymSvel absent ou non fiable : '.$path);
+            throw new \RuntimeException('SymSvel channel missing or untrusted: '.$path);
         }
         $configuration = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($configuration) || ($configuration['schema'] ?? null) !== 1
             || !in_array($configuration['channel'] ?? null, [self::STABLE, self::DEV], true)) {
-            throw new \RuntimeException('Canal SymSvel invalide : '.$path);
+            throw new \RuntimeException('Invalid SymSvel channel: '.$path);
         }
         return $configuration['channel'];
     }
@@ -34,23 +34,23 @@ final class ProjectChannel
         }
         $directory = $backend.'/.symsvel';
         if (is_link($directory) || (file_exists($directory) && !is_dir($directory))) {
-            throw new \RuntimeException('Répertoire de configuration SymSvel non fiable.');
+            throw new \RuntimeException('Untrusted SymSvel configuration directory.');
         }
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
-            throw new \RuntimeException('Création du répertoire de configuration impossible.');
+            throw new \RuntimeException('Unable to create configuration directory.');
         }
         $path = $directory.'/project.json';
         if (is_link($path) || file_exists($path)) {
-            throw new \RuntimeException('Canal SymSvel déjà défini : '.$path);
+            throw new \RuntimeException('SymSvel channel already defined: '.$path);
         }
         $temporary = tempnam($directory, '.project-');
         if ($temporary === false) {
-            throw new \RuntimeException('Préparation du canal SymSvel impossible.');
+            throw new \RuntimeException('Unable to prepare SymSvel channel.');
         }
         try {
             $data = json_encode(['schema' => 1, 'channel' => $channel], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
             if (file_put_contents($temporary, $data) === false || !rename($temporary, $path)) {
-                throw new \RuntimeException('Enregistrement du canal SymSvel impossible.');
+                throw new \RuntimeException('Unable to record SymSvel channel.');
             }
         } finally {
             if (is_file($temporary)) {

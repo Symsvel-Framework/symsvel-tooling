@@ -58,7 +58,7 @@ final class WorkspaceUpdaterGitRollbackTest extends TestCase
                 self::fail('Expected FRONT build failure.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString('[FRONT / Build Svelte]', $error->getMessage());
-                self::assertStringContainsString('sources natives et BDD restaurés', $error->getMessage());
+                self::assertStringContainsString('native sources and database restored', $error->getMessage());
             }
             foreach (['bo', 'app', 'front'] as $component) {
                 self::assertSame('before', file_get_contents($root.'/'.$component.'/version.txt'));
@@ -150,7 +150,7 @@ final class WorkspaceUpdaterGitRollbackTest extends TestCase
                 self::fail('Expected FRONT build failure.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString('[FRONT / Build Svelte]', $error->getMessage());
-                self::assertStringContainsString('vendor, sources natives et BDD restaurés', $error->getMessage());
+                self::assertStringContainsString('vendor, native sources and database restored', $error->getMessage());
             }
             self::assertSame('{"name":"test/backend"}', file_get_contents($root.'/backend/composer.json'));
             self::assertSame('{"packages":[]}', file_get_contents($root.'/backend/composer.lock'));
@@ -230,7 +230,7 @@ final class WorkspaceUpdaterGitRollbackTest extends TestCase
                 self::fail('Expected FRONT failure.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString('[FRONT / Build Svelte]', $error->getMessage());
-                self::assertStringContainsString('BDD restaurés', $error->getMessage());
+                self::assertStringContainsString('database restored', $error->getMessage());
             }
             self::assertSame('original', $sql('SELECT value FROM symsvel_global_probe'));
             self::assertSame('0', $sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='symsvel_global_extra'"));
@@ -284,10 +284,10 @@ final class WorkspaceUpdaterGitRollbackTest extends TestCase
                 self::fail('Expected rollback failure.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString('[BO / Build Svelte]', $error->getMessage());
-                self::assertStringContainsString('Rollback incomplet', $error->getMessage());
-                self::assertStringContainsString('BACK / BDD', $error->getMessage());
-                self::assertStringContainsString('checkpoint conservé', $error->getMessage());
-                self::assertStringContainsString('Rollback global non garanti', $error->getMessage());
+                self::assertStringContainsString('Incomplete rollback', $error->getMessage());
+                self::assertStringContainsString('BACK / DB', $error->getMessage());
+                self::assertStringContainsString('checkpoint retained', $error->getMessage());
+                self::assertStringContainsString('Global rollback not guaranteed', $error->getMessage());
             }
             self::assertNotNull($checkpointPath);
             self::assertFileExists($checkpointPath);
@@ -321,7 +321,7 @@ final class WorkspaceUpdaterGitRollbackTest extends TestCase
                 (new WorkspaceUpdater($runner, true, 'sqlite:///'.$database))->update($root.'/backend', 'test');
                 self::fail('Missing original lock must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('composer.lock initial obligatoire', $error->getMessage());
+                self::assertStringContainsString('initial composer.lock required', $error->getMessage());
             }
             self::assertSame([], $commands);
             self::assertDirectoryDoesNotExist($root.'/backend/.symsvel/transactions');
@@ -349,7 +349,7 @@ final class WorkspaceUpdaterGitRollbackTest extends TestCase
                 self::fail('Missing database URL must fail closed.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString('DATABASE_URL explicite obligatoire', $error->getMessage());
-                self::assertStringContainsString('avant Composer', $error->getMessage());
+                self::assertStringContainsString('before Composer', $error->getMessage());
             }
             self::assertSame([], $commands, 'No Composer or Git/npm commands should run.');
             self::assertDirectoryDoesNotExist($root.'/backend/.symsvel/transactions', 'Preflight failure must not create checkpoints.');
@@ -394,9 +394,9 @@ final class WorkspaceUpdaterGitRollbackTest extends TestCase
             $probe->mustRun();
             self::assertSame('updated', trim($probe->getOutput()));
             $output = implode("\n", $messages);
-            self::assertStringContainsString('AVERTISSEMENT : mise à jour réussie, nettoyage non enregistré', $output);
-            self::assertStringContainsString('checkpoints conservés', $output);
-            self::assertStringContainsString('Tous les composants présents ont été traités', $output);
+            self::assertStringContainsString('WARNING: update succeeded, cleanup not registered', $output);
+            self::assertStringContainsString('checkpoints retained', $output);
+            self::assertStringContainsString('All present components have been processed', $output);
             self::assertNotEmpty(glob($root.'/backend/.symsvel/transactions/.database-*'));
             self::assertNotEmpty(glob($root.'/backend/.symsvel/transactions/update-*'));
         } finally {

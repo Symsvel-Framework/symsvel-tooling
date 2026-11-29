@@ -112,7 +112,7 @@ final class BackendNativeUpdaterTest extends TestCase
     {
         file_put_contents($this->backend.'/native.txt', 'custom');
         $runner = new ComposerTransactionRunner(commandRunner: static function (): void { self::fail('Unexpected Composer call'); });
-        $this->expectExceptionMessage('conflits détectés');
+        $this->expectExceptionMessage('conflicts detected');
         $this->updater($runner)->update($this->backend);
     }
 
@@ -200,7 +200,7 @@ final class BackendNativeUpdaterTest extends TestCase
     public function testMissingBackProvenanceRefusesBeforeFetching(): void
     {
         unlink($this->backend.'/.symsvel/components.json');
-        $this->expectExceptionMessage('Provenance native Back absente');
+        $this->expectExceptionMessage('Native Back provenance missing');
         (new BackendNativeUpdater())->update($this->backend);
     }
 

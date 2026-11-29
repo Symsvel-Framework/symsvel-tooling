@@ -65,7 +65,7 @@ final class ComponentNativeFileApplierTest extends TestCase
             ], []);
             self::fail('Concurrent local addition must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('apparu depuis le préflight', $error->getMessage());
+            self::assertStringContainsString('appeared since preflight', $error->getMessage());
         }
         self::assertSame('project', file_get_contents($this->root.'/local/add.txt'));
     }
@@ -81,7 +81,7 @@ final class ComponentNativeFileApplierTest extends TestCase
             ], ['replace.txt' => hash('sha256', 'baseline')]);
             self::fail('Concurrent local replacement must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('modifié depuis le préflight', $error->getMessage());
+            self::assertStringContainsString('changed since preflight', $error->getMessage());
         }
         self::assertSame('project edit', file_get_contents($this->root.'/local/replace.txt'));
     }
@@ -91,7 +91,7 @@ final class ComponentNativeFileApplierTest extends TestCase
         file_put_contents($this->root.'/local/delete.txt', 'local edit');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('modifié ou chemin non fiable');
+        $this->expectExceptionMessage('changed or untrusted path');
         try {
             (new ComponentNativeFileApplier())->apply($this->root.'/local', $this->root.'/upstream', [
                 'add' => [], 'replace' => [], 'delete' => ['delete.txt'],
@@ -109,7 +109,7 @@ final class ComponentNativeFileApplierTest extends TestCase
         file_put_contents($this->root.'/upstream/redirect/file.txt', 'incoming');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Chemin local non fiable');
+        $this->expectExceptionMessage('Untrusted local path');
         try {
             (new ComponentNativeFileApplier())->apply($this->root.'/local', $this->root.'/upstream', [
                 'add' => ['redirect/file.txt'], 'replace' => [], 'delete' => [],

@@ -25,15 +25,15 @@ final class ComponentUpdater
     public function update(string $backend, string $component, ?callable $progress = null): void
     {
         if (!in_array($component, ['bo', 'app', 'front'], true)) {
-            throw new \InvalidArgumentException('Composant inconnu : '.$component);
+            throw new \InvalidArgumentException('Unknown component: '.$component);
         }
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         if (basename($backend) !== 'backend' || !is_file($backend.'/composer.json')) {
-            throw new \RuntimeException('Arborescence backend invalide.');
+            throw new \RuntimeException('Invalid backend layout.');
         }
         $directory = dirname($backend).'/'.$component;
         if (is_link($directory) || !is_dir($directory)) {
-            throw new \RuntimeException('Composant absent ou symbolique : '.$component);
+            throw new \RuntimeException('Component missing or symlinked: '.$component);
         }
         $manifest = new ComponentManifest($backend);
 
@@ -41,15 +41,15 @@ final class ComponentUpdater
         // A checkpoint must never escape the backend through a redirected parent.
         foreach ([$backend.'/.symsvel', $transactionRoot] as $parent) {
             if (is_link($parent) || (file_exists($parent) && !is_dir($parent))) {
-                throw new \RuntimeException('Répertoire de transactions non fiable : '.$parent);
+                throw new \RuntimeException('Untrusted transaction directory: '.$parent);
             }
         }
         $transaction = $transactionRoot.'/update-'.bin2hex(random_bytes(12));
         if (!is_dir(dirname($transaction)) && !mkdir(dirname($transaction), 0700, true) && !is_dir(dirname($transaction))) {
-            throw new \RuntimeException('Répertoire de transactions indisponible.');
+            throw new \RuntimeException('Transaction directory unavailable.');
         }
         if (!mkdir($transaction, 0700)) {
-            throw new \RuntimeException('Création du checkpoint impossible.');
+            throw new \RuntimeException('Unable to create checkpoint.');
         }
         try {
             $upstream = $transaction.'/upstream';
@@ -71,7 +71,7 @@ final class ComponentUpdater
                 }
             } catch (\Throwable $cleanupFailure) {
                 throw new \RuntimeException(
-                    'Préflight échoué ; nettoyage du checkpoint impossible : '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
+                    'Preflight failed; unable to clean up checkpoint: '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
                     0,
                     $failure,
                 );
@@ -91,7 +91,7 @@ final class ComponentUpdater
             // to the workspace failed: keep the checkpoint for recovery.
             if ($runtime->hasPendingMoves()) {
                 throw new \RuntimeException(
-                    'Capture runtime interrompue, restauration incomplète ; sauvegarde conservée : '.$transaction,
+                    'Runtime capture interrupted, incomplete restoration; backup retained: '.$transaction,
                     0,
                     $failure,
                 );
@@ -107,7 +107,7 @@ final class ComponentUpdater
                 }
             } catch (\Throwable $cleanupFailure) {
                 throw new \RuntimeException(
-                    'Snapshot échoué ; nettoyage du checkpoint impossible : '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
+                    'Snapshot failed; unable to clean up checkpoint: '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
                     0,
                     $failure,
                 );
@@ -118,7 +118,7 @@ final class ComponentUpdater
             $this->applier->apply($directory, $upstream, $plan, $baselineFiles);
             $this->run(['npm', 'ci'], $directory, $progress);
             if ($progress !== null) {
-                $progress('['.$component.'] Synchronisation des modules'.PHP_EOL);
+                $progress('['.$component.'] Synchronizing modules'.PHP_EOL);
             }
             $this->synchronizer->sync($backend);
             $this->run(['npm', 'run', 'build'], $directory, $progress);
@@ -133,7 +133,7 @@ final class ComponentUpdater
                 }
             }
             if ($errors !== []) {
-                throw new \RuntimeException('Rollback incomplet : '.implode(' ; ', $errors).'; snapshot : '.$transaction, 0, $failure);
+                throw new \RuntimeException('Incomplete rollback: '.implode(' ; ', $errors).'; snapshot : '.$transaction, 0, $failure);
             }
             // A complete rollback no longer needs its checkpoint. An incomplete
             // rollback retains it above for manual recovery.
@@ -146,12 +146,12 @@ final class ComponentUpdater
                 }
             } catch (\Throwable $cleanupFailure) {
                 throw new \RuntimeException(
-                    'Rollback restauré mais nettoyage du checkpoint impossible : '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
+                    'Rollback restored but checkpoint cleanup failed: '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
                     0,
                     $failure,
                 );
             }
-            throw new \RuntimeException('Mise à jour annulée, état précédent restauré : '.$failure->getMessage(), 0, $failure);
+            throw new \RuntimeException('Update cancelled, previous state restored: '.$failure->getMessage(), 0, $failure);
         }
         $cleanup = new WorkspaceCleanupRegistry($backend);
         $cleanup->enqueue([$transaction]);

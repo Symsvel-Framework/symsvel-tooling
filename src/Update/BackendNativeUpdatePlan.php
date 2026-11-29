@@ -23,11 +23,11 @@ final readonly class BackendNativeUpdatePlan
     {
         $path = $this->backend.'/composer.json';
         if (is_link($path) || !is_file($path) || file_get_contents($path) !== $this->composerBefore) {
-            throw new \RuntimeException('composer.json modifié depuis le préflight Back.');
+            throw new \RuntimeException('composer.json changed since Back preflight.');
         }
         (new ComponentNativeFileApplier())->apply($this->backend, $this->upstream, $this->plan, $this->baseline);
         if ($this->composerBefore !== $this->composerAfter && file_put_contents($path, $this->composerAfter) === false) {
-            throw new \RuntimeException('Écriture de composer.json impossible.');
+            throw new \RuntimeException('Unable to write composer.json.');
         }
     }
 

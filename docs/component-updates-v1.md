@@ -354,3 +354,7 @@ Les snapshots runtime et de sources ignorent les fichiers ordinaires `.DS_Store`
 ## Installation and documentation diagnostics (ADR 0012)
 
 Component installation, Setup state and local developer documentation services emit English technical errors and progress messages. Setup transitions, runtime paths, rollback checks, generated documentation content, navigation labels, existing project documentation and configuration are unchanged. The regression tests assert English diagnostics without relaxing filesystem or Setup guards.
+
+## Native update diagnostics (ADR 0012)
+
+Native Back and Svelte update planning, source application, provenance, project channel and workspace update services report English diagnostics, including conflict refusal, concurrent file changes, rollback and deferred cleanup. The update algorithms, manifest schemas, channel values, checkpoints, rollback guarantees and command arguments remain unchanged. Runtime artifact, database backup and cleanup registry diagnostics are addressed separately. Existing regression tests continue to verify the underlying refusal and restoration behavior.
