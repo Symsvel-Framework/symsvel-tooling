@@ -31,7 +31,7 @@ final class WorkspaceUpdaterTest extends TestCase
             self::fail('No command may run for removed APP_ENV=core.');
         });
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Environnement non pris en charge : core');
+        $this->expectExceptionMessage('Unsupported environment: core');
         $updater->update('/tmp/backend', 'core');
     }
 
@@ -146,7 +146,7 @@ final class WorkspaceUpdaterTest extends TestCase
                 $calls[] = [$command, $cwd];
             });
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('doit utiliser une contrainte de release stable');
+            $this->expectExceptionMessage('must use a stable release constraint');
             $updater->update($root.'/backend', 'dev');
         } finally {
             self::assertSame([], $calls);

@@ -348,7 +348,7 @@ final class WorkspaceUpdaterGitRollbackTest extends TestCase
                 (new WorkspaceUpdater($runner, true, ''))->update($root.'/backend', 'test');
                 self::fail('Missing database URL must fail closed.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('DATABASE_URL explicite obligatoire', $error->getMessage());
+                self::assertStringContainsString('explicit DATABASE_URL required', $error->getMessage());
                 self::assertStringContainsString('before Composer', $error->getMessage());
             }
             self::assertSame([], $commands, 'No Composer or Git/npm commands should run.');
