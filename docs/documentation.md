@@ -170,3 +170,5 @@ Component installation, Setup state and local developer documentation services e
 Composer documentation assembly and publication diagnostics are also emitted in English (ADR 0012), including invalid paths, symlink refusal, size and encoding limits, local edits and publication failures. Audience selection, generated documentation, image processing, checksums and publication safeguards remain unchanged.
 
 The developer documentation publisher integration test asserts the English invalid-image diagnostic including the relative image path, while retaining the existing check that previously generated guides are preserved.
+
+The final technical-output audit also harmonizes the unreadable MkDocs configuration and symlinked setup-token path diagnostics. Generated French documentation and legacy layout defaults are intentionally unchanged.

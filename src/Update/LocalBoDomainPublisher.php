@@ -19,7 +19,7 @@ final class LocalBoDomainPublisher
         $target = $backend.'/.env.local';
 
         if (is_link($privateDirectory) || is_link($source) || is_link($target)) {
-            throw new \RuntimeException('Publication domaine BO : lien symbolique interdit.');
+            throw new \RuntimeException('BO domain publication: symlink refused.');
         }
         if (!file_exists($source) || !file_exists($target)) {
             return false;

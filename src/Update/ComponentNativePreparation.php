@@ -23,7 +23,7 @@ final class ComponentNativePreparation
     public function prepare(string $backend, string $component, string $upstream, string $channel = ProjectChannel::DEV): array
     {
         if (!in_array($component, ['bo', 'app', 'front'], true)) {
-            throw new \InvalidArgumentException('Composant inconnu : '.$component);
+            throw new \InvalidArgumentException('Unknown component: '.$component);
         }
         $directory = dirname($backend).'/'.$component;
         if (is_link($directory) || !is_dir($directory)) {

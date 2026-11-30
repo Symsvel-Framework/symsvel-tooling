@@ -86,7 +86,7 @@ YAML;
         $previous = file_get_contents($config);
         $dependencies = file_get_contents($requirements);
         if (!is_string($previous) || !is_string($dependencies)) {
-            throw new \RuntimeException('Configuration documentaire illisible.');
+            throw new \RuntimeException('Unreadable documentation configuration.');
         }
         $owned = in_array($previous, [
             self::LEGACY_CONFIG,

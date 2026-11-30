@@ -73,7 +73,7 @@ GITIGNORE;
         // Never regenerate it when resuming an interrupted installation.
         $setupToken = $root.'/.symsvel/setup-token';
         if (is_link(dirname($setupToken)) || is_link($setupToken)) {
-            throw new \RuntimeException('Chemin symbolique du jeton de setup interdit.');
+            throw new \RuntimeException('Symlinked setup token path refused.');
         }
         if (!file_exists($setupToken)) {
             $temporary = tempnam(dirname($setupToken), '.setup-token-');

@@ -48,6 +48,7 @@ final class ProjectChannelTest extends TestCase
     public function testRejectsInvalidChannel(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown SymSvel channel');
         ProjectChannel::write($this->backend, 'main');
     }
 

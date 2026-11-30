@@ -21,7 +21,7 @@ final class LegacyComponentBaseline
     /** @return array{revision: string, files: array<string, string>} */
     public function recover(string $directory, string $component): array
     {
-        $expected = self::REPOSITORIES[$component] ?? throw new \InvalidArgumentException('Composant inconnu.');
+        $expected = self::REPOSITORIES[$component] ?? throw new \InvalidArgumentException('Unknown component.');
         if (!is_dir($directory.'/.git')) {
             throw new \RuntimeException('Migration failed: native Git history missing.');
         }

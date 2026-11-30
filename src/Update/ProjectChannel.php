@@ -30,7 +30,7 @@ final class ProjectChannel
     public static function write(string $backend, string $channel): void
     {
         if (!in_array($channel, [self::STABLE, self::DEV], true)) {
-            throw new \InvalidArgumentException('Canal SymSvel inconnu.');
+            throw new \InvalidArgumentException('Unknown SymSvel channel.');
         }
         $directory = $backend.'/.symsvel';
         if (is_link($directory) || (file_exists($directory) && !is_dir($directory))) {
