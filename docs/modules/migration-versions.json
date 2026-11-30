@@ -223,9 +223,24 @@
       "path": "Migration/Version20261130090003.php"
     },
     {
+      "version": "Version20261130090004",
+      "repository": "symsvel-module-facebook-login",
+      "path": "Migration/Version20261130090004.php"
+    },
+    {
+      "version": "Version20261130090005",
+      "repository": "symsvel-module-facebook-login",
+      "path": "Migration/Version20261130090005.php"
+    },
+    {
       "version": "Version20261130100001",
       "repository": "symsvel-module-google-login",
       "path": "Migration/Version20261130100001.php"
+    },
+    {
+      "version": "Version20261130100002",
+      "repository": "symsvel-module-facebook-login",
+      "path": "Migration/Version20261130100002.php"
     }
   ]
 }
