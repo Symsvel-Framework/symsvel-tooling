@@ -17,31 +17,31 @@ final class ModuleTableOwnership
     public function tables(string $workspace, array $modules): array
     {
         if ($modules === []) {
-            throw new \InvalidArgumentException('Plan de désinstallation vide.');
+            throw new \InvalidArgumentException('Empty removal plan.');
         }
         $owned = [];
         foreach ($modules as $slug) {
             if (!is_string($slug) || !preg_match('/^[a-z][a-z0-9-]*$/D', $slug)) {
-                throw new \InvalidArgumentException('Identifiant de module invalide.');
+                throw new \InvalidArgumentException('Invalid module identifier.');
             }
             $path = rtrim($workspace, '/').'/modules/'.$slug.'/module.json';
             if (!is_file($path) || is_link($path)) {
-                throw new \RuntimeException('Manifest de module introuvable : '.$slug);
+                throw new \RuntimeException('Module manifest not found: '.$slug);
             }
             $manifest = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
             if (!is_array($manifest)) {
-                throw new \DomainException('Manifest invalide : '.$slug);
+                throw new \DomainException('Invalid manifest: '.$slug);
             }
             $tables = $manifest['tables'] ?? [];
             if (!is_array($tables) || !array_is_list($tables)) {
-                throw new \DomainException('Déclaration de tables invalide pour '.$slug.'. Désinstallation bloquée.');
+                throw new \DomainException('Invalid table declaration for '.$slug.'. Removal blocked.');
             }
             foreach ($tables as $table) {
                 if (!is_string($table) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $table)) {
-                    throw new \DomainException('Table invalide déclarée par '.$slug.'.');
+                    throw new \DomainException('Invalid table declared by '.$slug.'.');
                 }
                 if (isset($owned[$table])) {
-                    throw new \DomainException('Table '.$table.' revendiquée par '.$slug.' et '.$owned[$table].'.');
+                    throw new \DomainException('Table '.$table.' claimed by '.$slug.' and '.$owned[$table].'.');
                 }
                 $owned[$table] = $slug;
             }
@@ -54,22 +54,22 @@ final class ModuleTableOwnership
                 continue;
             }
             if (is_link($path)) {
-                throw new \DomainException('Manifest symbolique interdit : '.$other);
+                throw new \DomainException('Symlinked manifest refused: '.$other);
             }
             $manifest = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
             if (!is_array($manifest)) {
-                throw new \DomainException('Manifest invalide : '.$other);
+                throw new \DomainException('Invalid manifest: '.$other);
             }
             $otherTables = $manifest['tables'] ?? [];
             if (!is_array($otherTables) || !array_is_list($otherTables)) {
-                throw new \DomainException('Déclaration de tables invalide pour le module conservé '.$other.'. Suppression bloquée.');
+                throw new \DomainException('Invalid table declaration for retained module '.$other.'. Removal blocked.');
             }
             foreach ($otherTables as $table) {
                 if (!is_string($table) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $table)) {
-                    throw new \DomainException('Table invalide déclarée par '.$other.'.');
+                    throw new \DomainException('Invalid table declared by '.$other.'.');
                 }
                 if (isset($owned[$table])) {
-                    throw new \DomainException('Table '.$table.' revendiquée par le module conservé '.$other.'.');
+                    throw new \DomainException('Table '.$table.' claimed by retained module '.$other.'.');
                 }
             }
         }

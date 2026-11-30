@@ -28,7 +28,7 @@ final class ModuleRemovalExecutionGate
         $this->compiledGuard->assertAvailable($backend, $plan['versions']);
         $plan['tables'] = $this->ownership->tables($workspace, $plan['modules']);
         if ($plan['versions'] !== [] && $plan['tables'] === []) {
-            throw new \DomainException('Migrations intégrées sans tables déclarées : désinstallation bloquée.');
+            throw new \DomainException('Integrated migrations without declared tables: removal blocked.');
         }
         $remaining = $this->registry->withoutSources($workspace, $plan['sources']);
         $this->confirmation->assertMatches($workspace, $plan, $fingerprint);

@@ -92,3 +92,5 @@ The regression assertions for missing database configuration and mandatory remov
 The lower-level Svelte and Composer route synchronization services and Svelte ownership registry now emit English diagnostics as well. Generated application content, translation dictionaries, registry keys and conflict refusal behavior remain unchanged.
 
 Schema generation services also emit English technical diagnostics (ADR 0012), without changing the generated migrations or supported schema operations.
+
+Removal planning, confirmation and authorization, migration removal planning and table ownership diagnostics are emitted in English (ADR 0012). Confirmation fingerprints, cascade checks, retained module protections and refusal to proceed with pending recovery remain unchanged.

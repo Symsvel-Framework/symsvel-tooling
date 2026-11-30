@@ -27,7 +27,7 @@ final class ModuleRemovalConfirmationTest extends TestCase
                 'users/001.php' => ['sha256' => str_repeat('a', 64), 'doctrine' => 'DoctrineMigrations\\Version001'],
             ]);
             $this->expectException(\DomainException::class);
-            $this->expectExceptionMessage('périmée');
+            $this->expectExceptionMessage('Removal confirmation expired or invalid');
             $confirmation->assertMatches($root, $plan, $fingerprint);
         } finally {
             unlink($root.'/.symsvel/migrations.json');

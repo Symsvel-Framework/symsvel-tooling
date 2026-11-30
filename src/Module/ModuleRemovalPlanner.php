@@ -25,7 +25,7 @@ final class ModuleRemovalPlanner
     {
         $modules = $this->registry->discover($workspace);
         if (!isset($modules[$slug])) {
-            throw new \InvalidArgumentException('Module introuvable : '.$slug);
+            throw new \InvalidArgumentException('Module not found: '.$slug);
         }
 
         // Installation order is a topological sort; its reverse is the only
@@ -48,7 +48,7 @@ final class ModuleRemovalPlanner
 
         if ($dependants !== [] && !$cascade) {
             throw new \DomainException(sprintf(
-                'Suppression de %s bloquée par : %s. Confirmation de la cascade requise.',
+                'Removal of %s blocked by: %s. Cascade confirmation required.',
                 $slug,
                 implode(', ', $dependants),
             ));
