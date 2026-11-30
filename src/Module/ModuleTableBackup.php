@@ -19,25 +19,25 @@ final class ModuleTableBackup
     public function create(string $workspace, string $databaseUrl, array $tables): array
     {
         if ($tables === []) {
-            throw new \InvalidArgumentException('Aucune table à sauvegarder.');
+            throw new \InvalidArgumentException('No tables to back up.');
         }
         if (count($tables) !== count(array_unique($tables))) {
-            throw new \InvalidArgumentException('Tables dupliquées.');
+            throw new \InvalidArgumentException('Duplicate tables.');
         }
         foreach ($tables as $table) {
             if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $table)) {
-                throw new \InvalidArgumentException('Nom de table invalide : '.$table);
+                throw new \InvalidArgumentException('Invalid table name: '.$table);
             }
         }
         $url = $this->connection($databaseUrl);
         $driver = strtolower($url['scheme']);
         $directory = rtrim($workspace, '/').'/.symsvel';
         if (is_link($directory) || (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory))) {
-            throw new \RuntimeException('Répertoire de sauvegarde inaccessible.');
+            throw new \RuntimeException('Backup directory inaccessible.');
         }
         $path = tempnam($directory, '.module-backup-');
         if ($path === false) {
-            throw new \RuntimeException('Impossible de créer la sauvegarde.');
+            throw new \RuntimeException('Unable to create backup.');
         }
         chmod($path, 0600);
         try {
@@ -50,10 +50,10 @@ final class ModuleTableBackup
             } elseif ($driver === 'sqlite') {
                 $this->sqliteBackup($url, $path);
             } else {
-                throw new \DomainException('Moteur SQL non pris en charge : '.$driver);
+                throw new \DomainException('Unsupported SQL engine: '.$driver);
             }
             if (!is_file($path) || filesize($path) === 0) {
-                throw new \RuntimeException('Sauvegarde vide.');
+                throw new \RuntimeException('Empty backup.');
             }
             return ['driver' => $driver, 'path' => $path, 'tables' => $tables];
         } catch (\Throwable $failure) {
@@ -71,7 +71,7 @@ final class ModuleTableBackup
     public function restore(string $databaseUrl, array $backup): void
     {
         if (!is_file($backup['path']) || is_link($backup['path']) || filesize($backup['path']) === 0) {
-            throw new \RuntimeException('Sauvegarde absente ou invalide : restauration bloquée.');
+            throw new \RuntimeException('Missing or invalid backup: restoration blocked.');
         }
         $parts = $this->connection($databaseUrl);
         $driver = strtolower($parts['scheme']);
@@ -81,7 +81,7 @@ final class ModuleTableBackup
             $driver = 'mysql';
         }
         if ($driver !== $backup['driver']) {
-            throw new \DomainException('Moteur SQL différent de celui de la sauvegarde.');
+            throw new \DomainException('SQL engine differs from backup.');
         }
         if ($driver === 'postgresql') {
             [$args, $env] = $this->postgresConnection($parts);
@@ -95,7 +95,7 @@ final class ModuleTableBackup
             $database = $this->sqlitePath($parts);
             $this->run(['sqlite3', $database, '.restore '. $backup['path']]);
         } else {
-            throw new \DomainException('Moteur SQL non pris en charge.');
+            throw new \DomainException('Unsupported SQL engine.');
         }
     }
 
@@ -124,7 +124,7 @@ final class ModuleTableBackup
         }
         $database = ltrim(rawurldecode((string) ($parts['path'] ?? '')), '/');
         if ($database === '' || !preg_match('/^[A-Za-z0-9_-]+$/D', $database)) {
-            throw new \InvalidArgumentException('Nom de base PostgreSQL invalide.');
+            throw new \InvalidArgumentException('Invalid PostgreSQL database name.');
         }
         $args[] = '--dbname='.$database;
         if (isset($parts['pass'])) {
@@ -147,7 +147,7 @@ final class ModuleTableBackup
     {
         $database = ltrim(rawurldecode((string) ($parts['path'] ?? '')), '/');
         if (!preg_match('/^[A-Za-z0-9_]+$/D', $database)) {
-            throw new \InvalidArgumentException('Nom de base MySQL invalide.');
+            throw new \InvalidArgumentException('Invalid MySQL database name.');
         }
         $defaults = null;
         try {
@@ -155,12 +155,12 @@ final class ModuleTableBackup
             if (isset($parts['pass'])) {
                 $defaults = tempnam(dirname($path), '.mysql-auth-');
                 if ($defaults === false) {
-                    throw new \RuntimeException('Fichier authentification indisponible.');
+                    throw new \RuntimeException('Authentication file unavailable.');
                 }
                 chmod($defaults, 0600);
                 $password = rawurldecode((string) $parts['pass']);
                 if (str_contains($password, "\n") || str_contains($password, "\r")) {
-                    throw new \InvalidArgumentException('Mot de passe MySQL incompatible avec le fichier de configuration.');
+                    throw new \InvalidArgumentException('MySQL password incompatible with configuration file.');
                 }
                 file_put_contents($defaults, "[client]\npassword=\"".addcslashes($password, "\\\"")."\"\n");
                 $args[] = '--defaults-extra-file='.$defaults;
@@ -181,7 +181,7 @@ final class ModuleTableBackup
             if ($restore) {
                 $input = fopen($path, 'rb');
                 if ($input === false) {
-                    throw new \RuntimeException('Impossible de lire le dump MySQL.');
+                    throw new \RuntimeException('Unable to read MySQL dump.');
                 }
             }
             try {
@@ -209,7 +209,7 @@ final class ModuleTableBackup
     {
         $database = rawurldecode((string) ($url['path'] ?? ''));
         if ($database === '' || $database === '/:memory:' || $database === ':memory:') {
-            throw new \DomainException('SQLite en mémoire non sauvegardable.');
+            throw new \DomainException('In-memory SQLite cannot be backed up.');
         }
         return $database;
     }
@@ -223,7 +223,7 @@ final class ModuleTableBackup
         }
         $parts = parse_url($url);
         if ($parts === false || !isset($parts['scheme'])) {
-            throw new \InvalidArgumentException('DATABASE_URL invalide.');
+            throw new \InvalidArgumentException('Invalid DATABASE_URL.');
         }
         return $parts;
     }
@@ -237,7 +237,7 @@ final class ModuleTableBackup
         }
         $process->run();
         if (!$process->isSuccessful()) {
-            throw new \RuntimeException('Sauvegarde SQL échouée (code '.$process->getExitCode().').');
+            throw new \RuntimeException('SQL backup failed (exit code '.$process->getExitCode().').');
         }
     }
 }

@@ -71,7 +71,7 @@ final class ModuleRemovalSqliteIntegrationTest extends TestCase
             });
             self::fail('Expected removal failure.');
         } catch (\RuntimeException $exception) {
-            self::assertStringContainsString('SQL restauré', $exception->getMessage());
+            self::assertStringContainsString('SQL restored', $exception->getMessage());
         }
         self::assertSame('original', trim($this->sql('SELECT name FROM users LIMIT 1;')));
         $journal = $this->root.'/.symsvel/module-removal-recovery.json';
@@ -89,13 +89,13 @@ final class ModuleRemovalSqliteIntegrationTest extends TestCase
                 throw new \RuntimeException('simulated failure');
             });
         } catch (\RuntimeException $failure) {
-            self::assertStringContainsString('SQL restauré', $failure->getMessage());
+            self::assertStringContainsString('SQL restored', $failure->getMessage());
         }
 
         $called = false;
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Récupération en attente');
+            $this->expectExceptionMessage('Pending recovery: removal blocked');
             (new ModuleRemovalTransaction())->run($this->root, $this->url, ['users'], static function () use (&$called): void {
                 $called = true;
             });
@@ -115,7 +115,7 @@ final class ModuleRemovalSqliteIntegrationTest extends TestCase
             });
             self::fail('Expected removal failure.');
         } catch (\RuntimeException $exception) {
-            self::assertStringContainsString('SQL restauré', $exception->getMessage());
+            self::assertStringContainsString('SQL restored', $exception->getMessage());
         }
 
         self::assertSame('original', trim($this->sql('SELECT name FROM users LIMIT 1;')));
@@ -139,7 +139,7 @@ final class ModuleRemovalSqliteIntegrationTest extends TestCase
             });
             self::fail('Expected removal failure.');
         } catch (\RuntimeException $exception) {
-            self::assertStringContainsString('SQL restauré', $exception->getMessage());
+            self::assertStringContainsString('SQL restored', $exception->getMessage());
         }
 
         self::assertSame('original', trim($this->sql('SELECT name FROM users LIMIT 1;')));

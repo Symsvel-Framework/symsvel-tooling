@@ -27,3 +27,5 @@ Voir [le lanceur Composer](../composer-transactions.md) et [le diagnostic](incid
 ## Technical diagnostics (ADR 0012)
 
 Global database checkpoint, source and runtime snapshot, and deferred cleanup registry errors are reported in English. Backup validation, rollback order, redaction of database credentials and the prohibition on cleaning up incomplete recovery checkpoints remain unchanged.
+
+Module-specific SQL backup, removal and recovery transaction errors are in English. Backup validation, recovery journal retention, restoration and receipt verification remain unchanged.

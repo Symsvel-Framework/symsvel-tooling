@@ -28,7 +28,7 @@ final class ModuleMigrationRemovalExecutor
     ): void {
         $plan = $this->gate->authorize($workspace, $backend, $module, $cascade, $confirmation);
         if ($plan['tables'] === []) {
-            throw new \DomainException('Désinstallation SQL sans tables déclarées non prise en charge.');
+            throw new \DomainException('SQL removal without declared tables is unsupported.');
         }
         $previousReceipts = $this->registry->read($workspace);
         try {
@@ -47,7 +47,7 @@ final class ModuleMigrationRemovalExecutor
                     try {
                         $this->registry->write($workspace, $previousReceipts);
                     } catch (\Throwable $receiptFailure) {
-                        throw new \RuntimeException('SQL restauré mais reçus non restaurés : '.$receiptFailure->getMessage(), 0, $failure);
+                        throw new \RuntimeException('SQL restored but receipts not restored: '.$receiptFailure->getMessage(), 0, $failure);
                     }
                 }
             }
@@ -58,17 +58,17 @@ final class ModuleMigrationRemovalExecutor
         // Doctrine files belonging to the confirmed removal plan.
         foreach ($plan['versions'] as $version) {
             if (!preg_match('/^DoctrineMigrations\\\\(Version[A-Za-z0-9_]+)$/D', $version, $matches)) {
-                throw new \RuntimeException('Version Doctrine invalide pour le nettoyage : '.$version);
+                throw new \RuntimeException('Invalid Doctrine version for cleanup: '.$version);
             }
             $path = rtrim($backend, '/').'/migrations/'.$matches[1].'.php';
             if (is_link($path)) {
-                throw new \RuntimeException('Migration symbolique interdite : '.$path);
+                throw new \RuntimeException('Symlinked migration refused: '.$path);
             }
             if (!is_file($path)) {
-                throw new \RuntimeException('Désinstallation SQL terminée, fichier de migration introuvable : '.$path);
+                throw new \RuntimeException('SQL removal complete, migration file not found: '.$path);
             }
             if (!unlink($path)) {
-                throw new \RuntimeException('Désinstallation SQL terminée, nettoyage manuel requis : '.$path);
+                throw new \RuntimeException('SQL removal complete, manual cleanup required: '.$path);
             }
         }
     }
