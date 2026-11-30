@@ -145,3 +145,5 @@ The runtime rollback, required-native-module removal refusal, symlinked transact
 Module discovery and dependency planning now emit English technical diagnostics, including missing or invalid Composer metadata. The transaction runner regression tests assert these messages while retaining their rollback and filesystem checks; no Composer or module installation behavior is changed.
 
 Migration execution and recovery service diagnostics are in English. The runner continues to recognize the historical French incomplete-rollback warning as well as its English equivalent, under the same verified restoration conditions. Recovery journal formats and compensation behavior are unchanged.
+
+Remaining transaction runner and Composer hook publication diagnostics are in English, including native bootstrap refusals, database configuration and local hook edits. The historical French incomplete-rollback message remains accepted by the recovery compatibility branch; matching, journal cleanup and restoration conditions are unchanged.

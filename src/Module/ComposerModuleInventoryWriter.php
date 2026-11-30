@@ -16,35 +16,35 @@ final class ComposerModuleInventoryWriter
 
     public function write(string $backend): string
     {
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         $plan = $this->synchronizer->prepare($backend);
         $directory = $backend.'/.symsvel';
         if (is_link($directory)) {
-            throw new \RuntimeException('Répertoire de sortie symbolique interdit.');
+            throw new \RuntimeException('Symlinked output directory refused.');
         }
         if (!is_dir($directory) && !mkdir($directory, 0775) && !is_dir($directory)) {
-            throw new \RuntimeException('Impossible de créer .symsvel.');
+            throw new \RuntimeException('Unable to create .symsvel.');
         }
         $target = $directory.'/modules.json';
         if (is_link($target) || (file_exists($target) && !is_file($target))) {
-            throw new \RuntimeException('Destination de modules invalide.');
+            throw new \RuntimeException('Invalid module destination.');
         }
         $json = json_encode(['schema' => 1, 'modules' => $plan], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
         if (is_file($target) && file_get_contents($target) === $json) {
             // The CLI may run under a different account from the local web server.
             if (!chmod($target, 0644)) {
-                throw new \RuntimeException('Permissions de publication invalides : '.$target);
+                throw new \RuntimeException('Invalid publication permissions: '.$target);
             }
             return $target;
         }
         $temporary = tempnam($directory, '.modules-');
         if ($temporary === false) {
-            throw new \RuntimeException('Impossible de créer un fichier temporaire.');
+            throw new \RuntimeException('Unable to create temporary file.');
         }
         try {
             if (file_put_contents($temporary, $json) === false || !chmod($temporary, 0644)
                 || !rename($temporary, $target)) {
-                throw new \RuntimeException('Impossible de publier le registre des modules.');
+                throw new \RuntimeException('Unable to publish module registry.');
             }
         } finally {
             if (is_file($temporary)) {

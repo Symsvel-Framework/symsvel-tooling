@@ -26,18 +26,18 @@ final class NativeCommand
             if ($executable !== null) {
                 return [$executable, ...$arguments];
             }
-            throw new \RuntimeException('Composer Windows introuvable : installez Composer-Setup (composer.phar sur le PATH).');
+            throw new \RuntimeException('Windows Composer not found: install Composer-Setup (composer.phar on PATH).');
         }
         if (in_array($name, ['npm', 'npm.cmd', 'npm.bat'], true)) {
             $wrapper = $name === 'npm' ? self::find('npm.cmd') : $command[0];
             if ($wrapper === null || !is_file($wrapper)) {
-                throw new \RuntimeException('npm.cmd introuvable : installez Node.js pour Windows.');
+                throw new \RuntimeException('npm.cmd not found: install Node.js for Windows.');
             }
             $directory = dirname($wrapper);
             $script = $directory.'/node_modules/npm/bin/npm-cli.js';
             $node = is_file($directory.'/node.exe') ? $directory.'/node.exe' : self::find('node.exe');
             if (!is_file($script) || $node === null) {
-                throw new \RuntimeException('Installation npm Windows non reconnue (node.exe et npm-cli.js requis).');
+                throw new \RuntimeException('Unrecognized Windows npm installation (node.exe and npm-cli.js required).');
             }
 
             return [$node, $script, ...$arguments];

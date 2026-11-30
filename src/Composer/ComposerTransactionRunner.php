@@ -52,19 +52,19 @@ final class ComposerTransactionRunner
         foreach ($arguments as $argument) {
             if (in_array($argument, ['--no-scripts', '--no-plugins', '--working-dir', '-d'], true)
                 || str_starts_with($argument, '--working-dir=')) {
-                throw new \InvalidArgumentException('Option Composer incompatible avec la transaction : '.$argument);
+                throw new \InvalidArgumentException('Composer option incompatible with transaction: '.$argument);
             }
         }
         $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         if ($backUpdate !== null && ($bootstrap || $arguments[0] !== 'update' || $backUpdate->backend !== $backend)) {
-            throw new \InvalidArgumentException('Plan natif Back incompatible avec la transaction.');
+            throw new \InvalidArgumentException('Native Back plan incompatible with transaction.');
         }
         if ($arguments[0] === 'remove') {
             $this->preventNativeModuleRemoval($backend, $arguments);
         }
         if ($bootstrap) {
             if (!$this->isUnconfiguredWorkspace($backend)) {
-                throw new \RuntimeException('Bootstrap interdit hors setup initial en attente.');
+                throw new \RuntimeException('Bootstrap forbidden outside pending initial setup.');
             }
             $manifest = $backend.'/config/symsvel-native-modules.json';
             if (!is_file($manifest) || is_link($manifest)) {
@@ -95,7 +95,7 @@ final class ComposerTransactionRunner
             }
             $packages = array_slice($arguments, 1);
             if ($packages === []) {
-                throw new \RuntimeException('Bootstrap sans module natif.');
+                throw new \RuntimeException('Bootstrap without native modules.');
             }
             foreach ($packages as $requested) {
                 if (!is_string($requested) || str_starts_with($requested, '-')) {
@@ -103,7 +103,7 @@ final class ComposerTransactionRunner
                 }
                 $package = explode(':', $requested, 2)[0];
                 if (!in_array($package, $allowed, true)) {
-                    throw new \RuntimeException('Bootstrap interdit pour un module non natif : '.$package);
+                    throw new \RuntimeException('Bootstrap forbidden for non-native module: '.$package);
                 }
             }
         }
@@ -203,7 +203,7 @@ final class ComposerTransactionRunner
                 try {
                     $databaseBackup->restore($databaseUrl, $databaseCheckpoint);
                 } catch (\Throwable $recovery) {
-                    $recoveryErrors[] = 'BDD / PostgreSQL : '.$recovery->getMessage();
+                    $recoveryErrors[] = 'DB / PostgreSQL: '.$recovery->getMessage();
                 }
             }
             // Every recovery step is independent: a failed manifest restore
@@ -362,7 +362,7 @@ final class ComposerTransactionRunner
                 }
                 $package = json_decode((string) file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR);
                 if (!is_array($package) || ($package['name'] ?? null) !== $matches[1]) {
-                    throw new \RuntimeException('Nom Composer du module local incompatible : '.$local);
+                    throw new \RuntimeException('Incompatible local module Composer name: '.$local);
                 }
                 $repository = [
                     'type' => 'path',
@@ -496,7 +496,7 @@ final class ComposerTransactionRunner
             }
             $path = $backend.'/migrations/'.$matches[1].'.php';
             if (is_link($path)) {
-                throw new \RuntimeException('Migration symbolique interdite : '.$path);
+                throw new \RuntimeException('Symlinked migration refused: '.$path);
             }
             if (!is_file($path) || !unlink($path)) {
                 throw new \RuntimeException('Unable to clean up migration: '.$path);
@@ -570,7 +570,7 @@ final class ComposerTransactionRunner
                     $value = substr($value, 1, -1);
                 }
                 if ($value === '') {
-                    throw new \RuntimeException('DATABASE_URL vide dans .env.local.');
+                    throw new \RuntimeException('Empty DATABASE_URL in .env.local.');
                 }
                 return $value;
             }

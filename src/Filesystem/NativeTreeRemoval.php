@@ -21,7 +21,7 @@ final class NativeTreeRemoval
         // become an authorized directory. Refuse unexpected reparse paths.
         $parent = realpath(dirname($path));
         if ($parent === false || is_link($path)) {
-            throw new \RuntimeException('Cible de nettoyage non fiable : '.$path);
+            throw new \RuntimeException('Untrusted cleanup target: '.$path);
         }
         $expected = $parent.DIRECTORY_SEPARATOR.basename($path);
         self::removeWindows($expected);
@@ -32,7 +32,7 @@ final class NativeTreeRemoval
         if (is_link($path)) {
             // A directory symlink on Windows may require rmdir, never recursion.
             if (!@unlink($path) && !@rmdir($path)) {
-                throw new \RuntimeException('Suppression du lien impossible : '.$path);
+                throw new \RuntimeException('Unable to remove link: '.$path);
             }
             return;
         }
@@ -41,19 +41,19 @@ final class NativeTreeRemoval
         }
         $actual = realpath($path);
         if ($actual === false || strcasecmp(str_replace('\\', '/', $actual), str_replace('\\', '/', $path)) !== 0) {
-            throw new \RuntimeException('Chemin redirigé refusé : '.$path);
+            throw new \RuntimeException('Redirected path refused: '.$path);
         }
         if (is_dir($path)) {
             foreach (new \FilesystemIterator($path) as $entry) {
                 self::removeWindows($path.DIRECTORY_SEPARATOR.$entry->getFilename());
             }
             if (!@rmdir($path)) {
-                throw new \RuntimeException('Suppression du répertoire impossible : '.$path);
+                throw new \RuntimeException('Unable to remove directory: '.$path);
             }
             return;
         }
         if (!is_file($path)) {
-            throw new \RuntimeException('Fichier temporaire non ordinaire : '.$path);
+            throw new \RuntimeException('Temporary file is not a regular file: '.$path);
         }
         if (@unlink($path)) {
             return;
@@ -62,11 +62,11 @@ final class NativeTreeRemoval
         // ordinary file within the verified temporary tree, never a link.
         clearstatcache(true, $path);
         if (is_link($path) || is_writable($path) || !@chmod($path, 0666)) {
-            throw new \RuntimeException('Suppression du fichier impossible : '.$path);
+            throw new \RuntimeException('Unable to remove file: '.$path);
         }
         if (!@unlink($path)) {
             @chmod($path, 0444);
-            throw new \RuntimeException('Suppression du fichier impossible : '.$path);
+            throw new \RuntimeException('Unable to remove file: '.$path);
         }
     }
 }

@@ -223,7 +223,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 self::fail('Composer must not run for a mismatched local package.');
             });
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Nom Composer du module local incompatible');
+            $this->expectExceptionMessage('Incompatible local module Composer name');
             $runner->run($this->backend, ['require', 'symsvel-framework/module-demo:dev-main']);
         } finally {
             unlink($module.'/composer.json');
@@ -338,7 +338,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 self::fail('Composer must not run for non-native package.');
             });
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Bootstrap interdit pour un module non natif');
+            $this->expectExceptionMessage('Bootstrap forbidden for non-native module');
             $runner->run($this->backend, ['require', 'symsvel-framework/module-acls'], bootstrap: true);
         } finally {
             unlink($this->backend.'/config/symsvel-native-modules.json');
@@ -365,7 +365,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 $runner->run($this->backend, ['require', 'symsvel-framework/module-users'], bootstrap: true);
                 self::fail('Users must be rejected when App is absent.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Bootstrap interdit', $error->getMessage());
+                self::assertStringContainsString('Bootstrap forbidden for non-native module', $error->getMessage());
             }
             mkdir($workspace.'/app');
             try {
@@ -373,7 +373,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 self::fail('Composer runner should be invoked.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString('Composer reached', $error->getMessage());
-                self::assertStringNotContainsString('Bootstrap interdit', $error->getMessage());
+                self::assertStringNotContainsString('Bootstrap forbidden for non-native module', $error->getMessage());
             }
         } finally {
             @rmdir($workspace.'/app');
@@ -395,7 +395,7 @@ final class ComposerTransactionRunnerTest extends TestCase
             self::fail('Composer must not run after setup completion.');
         });
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Bootstrap interdit hors setup initial');
+        $this->expectExceptionMessage('Bootstrap forbidden outside pending initial setup');
         $runner->run($this->backend, ['require', 'symsvel-framework/module-roles'], bootstrap: true);
     }
 
@@ -409,7 +409,7 @@ final class ComposerTransactionRunnerTest extends TestCase
                 self::fail('Composer must not run with configured database.');
             });
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Bootstrap interdit hors setup initial');
+            $this->expectExceptionMessage('Bootstrap forbidden outside pending initial setup');
             $runner->run($this->backend, ['require', 'symsvel-framework/module-roles'], bootstrap: true);
         } finally {
             unlink($this->backend.'/.env.local');

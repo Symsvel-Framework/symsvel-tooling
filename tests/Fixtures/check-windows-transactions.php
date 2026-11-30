@@ -47,7 +47,7 @@ try {
         (new ComposerInterfaceHookPublisher())->publish($backend);
         throw new LogicException('Local hook edit accepted');
     } catch (RuntimeException $e) {
-        check(str_contains($e->getMessage(), 'modifié localement'), 'Local hook edit refused');
+        check(str_contains($e->getMessage(), 'SymSvel Composer script modified locally'), 'Local hook edit refused');
     }
     file_put_contents($hook, $crlf);
     $launcher = $backend.'/scripts/launcher.php';

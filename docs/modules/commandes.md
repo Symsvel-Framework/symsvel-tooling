@@ -98,3 +98,5 @@ Removal planning, confirmation and authorization, migration removal planning and
 SQL removal execution, table backup and recovery transaction diagnostics are also emitted in English (ADR 0012). SQL rollback, journal states, receipt verification and manual cleanup requirements are unchanged.
 
 ModuleMaker validation and filesystem errors are emitted in English (ADR 0012). Generated templates, scope selection, Composer licence selection and rollback behavior are unchanged. Regression tests also verify diagnostics for invalid names and scopes and duplicate module creation.
+
+The standalone module launcher and remaining Composer publication services emit English help and technical diagnostics. Existing commands, options and behavior are unchanged.
