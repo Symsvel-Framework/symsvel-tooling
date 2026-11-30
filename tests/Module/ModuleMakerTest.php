@@ -55,6 +55,7 @@ final class ModuleMakerTest extends TestCase
             self::assertSame('1.0.x-dev', $composer['extra']['branch-alias']['dev-main']);
             self::assertFileExists($path.'/.github/workflows/qa.yml');
             $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('Module already exists: '.$path);
             (new ModuleMaker())->create($workspace, 'my-documents');
         } finally {
             foreach (['back/phpunit.xml.dist', 'Migration/.gitkeep', 'back/tests/Unit/MyDocumentsBundleTest.php', 'recipe/recipe.json', '.github/workflows/qa.yml', 'back/tests/Unit/.gitkeep', 'back/tests/Integration/.gitkeep', 'back/tests/Functional/.gitkeep', 'back/src/Controller/.gitkeep', 'back/src/Entity/.gitkeep', 'back/src/Repository/.gitkeep', 'back/config/.gitkeep', 'Migration/.gitkeep'] as $file) {
@@ -180,12 +181,14 @@ final class ModuleMakerTest extends TestCase
     public function testRejectsUnknownProfile(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid scopes: back,unknown. Allowed values: back, bo, app, front, all.');
         (new ModuleMaker())->create(sys_get_temp_dir(), 'test-profile', 'symsvel-framework', 'back,unknown');
     }
 
     public function testRejectsUnsafeNames(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid module name: use lowercase letters, digits and hyphens.');
         (new ModuleMaker())->create(sys_get_temp_dir(), '../escape');
     }
 }

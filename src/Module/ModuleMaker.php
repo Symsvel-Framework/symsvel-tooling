@@ -9,10 +9,10 @@ final class ModuleMaker
     public function create(string $workspace, string $name, string $vendor = 'symsvel-framework', string $scopes = 'back'): string
     {
         if (!preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/', $name)) {
-            throw new \InvalidArgumentException('Nom de module invalide : utilisez des lettres minuscules, chiffres et tirets.');
+            throw new \InvalidArgumentException('Invalid module name: use lowercase letters, digits and hyphens.');
         }
         if (!preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/', $vendor)) {
-            throw new \InvalidArgumentException('Vendor Composer invalide.');
+            throw new \InvalidArgumentException('Invalid Composer vendor.');
         }
         // Normalize repository-style names (symsvel-module-foo) to the canonical module ID (foo).
         if (str_starts_with($name, 'symsvel-module-')) {
@@ -31,7 +31,7 @@ final class ModuleMaker
         } else {
             $requested = array_map('trim', explode(',', $scopes));
             if (in_array('', $requested, true) || array_diff($requested, ['back', 'bo', 'app', 'front']) !== []) {
-                throw new \InvalidArgumentException('Scopes invalides : '.$scopes.'. Valeurs : back, bo, app, front, all.');
+                throw new \InvalidArgumentException('Invalid scopes: '.$scopes.'. Allowed values: back, bo, app, front, all.');
             }
             $componentsSelected = array_values(array_unique(array_merge(['back'], $requested)));
         }
@@ -45,11 +45,11 @@ final class ModuleMaker
         $frameworkWorkspace = is_dir($workspace.'/symsvel-cli') && is_dir($workspace.'/symsvel-tooling');
         $root = $frameworkWorkspace ? rtrim($workspace, '/') : rtrim($workspace, '/').'/modules';
         if (!is_dir($workspace)) {
-            throw new \RuntimeException('Workspace introuvable.');
+            throw new \RuntimeException('Workspace not found.');
         }
         $destination = $root.'/'.($frameworkWorkspace ? 'symsvel-module-'.$name : $name);
         if (file_exists($destination) || is_link($destination)) {
-            throw new \RuntimeException('Le module existe déjà : '.$destination);
+            throw new \RuntimeException('Module already exists: '.$destination);
         }
 
         $class = implode('', array_map('ucfirst', explode('-', $name)));
@@ -195,20 +195,20 @@ LICENSE;
         $files['back/config/.gitkeep'] = '';
         $files['Migration/.gitkeep'] = '';
         if (!is_dir($root) && !mkdir($root, 0775, true) && !is_dir($root)) {
-            throw new \RuntimeException('Impossible de créer le répertoire des modules.');
+            throw new \RuntimeException('Unable to create modules directory.');
         }
         if (!mkdir($destination, 0775)) {
-            throw new \RuntimeException('Impossible de créer le module.');
+            throw new \RuntimeException('Unable to create module.');
         }
         try {
             foreach ($files as $path => $content) {
                 $target = $destination.'/'.$path;
                 $directory = dirname($target);
                 if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-                    throw new \RuntimeException('Impossible de créer '.$directory);
+                    throw new \RuntimeException('Unable to create directory: '.$directory);
                 }
                 if (file_put_contents($target, $content) === false) {
-                    throw new \RuntimeException('Impossible d’écrire '.$target);
+                    throw new \RuntimeException('Unable to write file: '.$target);
                 }
             }
         } catch (\Throwable $exception) {

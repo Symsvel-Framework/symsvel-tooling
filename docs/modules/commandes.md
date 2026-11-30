@@ -96,3 +96,5 @@ Schema generation services also emit English technical diagnostics (ADR 0012), w
 Removal planning, confirmation and authorization, migration removal planning and table ownership diagnostics are emitted in English (ADR 0012). Confirmation fingerprints, cascade checks, retained module protections and refusal to proceed with pending recovery remain unchanged.
 
 SQL removal execution, table backup and recovery transaction diagnostics are also emitted in English (ADR 0012). SQL rollback, journal states, receipt verification and manual cleanup requirements are unchanged.
+
+ModuleMaker validation and filesystem errors are emitted in English (ADR 0012). Generated templates, scope selection, Composer licence selection and rollback behavior are unchanged. Regression tests also verify diagnostics for invalid names and scopes and duplicate module creation.
