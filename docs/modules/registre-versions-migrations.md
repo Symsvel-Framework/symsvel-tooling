@@ -59,3 +59,9 @@ leur fonctionnement historique. Le CT final vérifiera le refus depuis
 la CLI sur un projet réellement installé.
 
 Les diagnostics techniques du catalogue et du registre de migrations sont en anglais (ADR 0012). Les versions réservées, le format du registre et les contrôles de collision ne changent pas.
+
+## Inventaire de qualification du 30/11/2026 / Qualification inventory
+
+FR : le JSON recense désormais 45 versions (28 anciennes entrées conservées, 17 nouvelles réservations), sans doublon. Comparaison des chemins Git de Back et des modules natifs, y compris les branches isolées Auth `4470541`, Settings `dae55b1`, TwoFactor `21a53b0`, Users `1e680f6`, GDPR `da9cc76`, Tracking `341ab18`, Google Login `ad3b0ee` et Facebook Login `d0bc58b`. Brevo et Mails n'ont aucune migration source dans les références examinées. Une réservation ne signifie pas que la migration est publiée ou intégrée ; aucune source de migration n'est modifiée. Le registre reste un inventaire documentaire et le contrôle de collision du compilateur reste obligatoire. Recontrôler les chemins des branches en cours avant toute nouvelle attribution.
+
+EN: the JSON now inventories 45 versions (28 existing entries retained and 17 new reservations), without duplicates. Git source paths were checked in Back and the native modules, including the isolated qualification revisions listed above. Brevo and Mails contain no source migrations at the reviewed revisions. A reservation does not imply integration or publication; no migration source is changed. The catalog remains documentary and the compiler collision check remains mandatory. Recheck active branch paths before allocating any new version.

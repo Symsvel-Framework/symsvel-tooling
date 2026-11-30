@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "Versions Doctrine réservées dans les sources SymSvel dev, inventaire global des dépôts Back et modules natifs.",
+  "description": "Versions Doctrine réservées dans les sources SymSvel Back et modules natifs, y compris les branches isolées de qualification. / Reserved Doctrine versions from SymSvel Back and native module sources, including isolated qualification branches.",
   "entries": [
     {
       "version": "Version20000000000000",
@@ -56,6 +56,11 @@
       "version": "Version20200101000503",
       "repository": "symsvel-module-auth",
       "path": "Migration/Version20200101000503.php"
+    },
+    {
+      "version": "Version20200101000900",
+      "repository": "symsvel-module-two-factor",
+      "path": "Migration/Version20200101000900.php"
     },
     {
       "version": "Version20261115000001",
@@ -141,6 +146,86 @@
       "version": "Version20261119000012",
       "repository": "symsvel-module-auth",
       "path": "Migration/Version20261119000012.php"
+    },
+    {
+      "version": "Version20261127120001",
+      "repository": "symsvel-module-tracking",
+      "path": "Migration/Version20261127120001.php"
+    },
+    {
+      "version": "Version20261127134501",
+      "repository": "symsvel-module-users",
+      "path": "Migration/Version20261127134501.php"
+    },
+    {
+      "version": "Version20261127143001",
+      "repository": "symsvel-module-gdpr",
+      "path": "Migration/Version20261127143001.php"
+    },
+    {
+      "version": "Version20261127173001",
+      "repository": "symsvel-module-gdpr",
+      "path": "Migration/Version20261127173001.php"
+    },
+    {
+      "version": "Version20261128084501",
+      "repository": "symsvel-module-gdpr",
+      "path": "Migration/Version20261128084501.php"
+    },
+    {
+      "version": "Version20261128101501",
+      "repository": "symsvel-module-users",
+      "path": "Migration/Version20261128101501.php"
+    },
+    {
+      "version": "Version20261129103901",
+      "repository": "symsvel-module-google-login",
+      "path": "Migration/Version20261129103901.php"
+    },
+    {
+      "version": "Version20261129104001",
+      "repository": "symsvel-module-google-login",
+      "path": "Migration/Version20261129104001.php"
+    },
+    {
+      "version": "Version20261129110001",
+      "repository": "symsvel-module-two-factor",
+      "path": "Migration/Version20261129110001.php"
+    },
+    {
+      "version": "Version20261129112001",
+      "repository": "symsvel-module-google-login",
+      "path": "Migration/Version20261129112001.php"
+    },
+    {
+      "version": "Version20261129114401",
+      "repository": "symsvel-module-settings",
+      "path": "Migration/Version20261129114401.php"
+    },
+    {
+      "version": "Version20261130090000",
+      "repository": "symsvel-module-facebook-login",
+      "path": "Migration/Version20261130090000.php"
+    },
+    {
+      "version": "Version20261130090001",
+      "repository": "symsvel-module-facebook-login",
+      "path": "Migration/Version20261130090001.php"
+    },
+    {
+      "version": "Version20261130090002",
+      "repository": "symsvel-module-facebook-login",
+      "path": "Migration/Version20261130090002.php"
+    },
+    {
+      "version": "Version20261130090003",
+      "repository": "symsvel-module-facebook-login",
+      "path": "Migration/Version20261130090003.php"
+    },
+    {
+      "version": "Version20261130100001",
+      "repository": "symsvel-module-google-login",
+      "path": "Migration/Version20261130100001.php"
     }
   ]
 }
