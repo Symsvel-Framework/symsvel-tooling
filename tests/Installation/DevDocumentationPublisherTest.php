@@ -241,7 +241,7 @@ YAML;
             $publisher->synchronize($this->workspace);
             self::fail('Invalid image must not be published.');
         } catch (\RuntimeException $e) {
-            self::assertStringContainsString('Image documentaire invalide', $e->getMessage());
+            self::assertStringContainsString('Invalid documentation image: 01-getting-started/images/bad.png', $e->getMessage());
             self::assertSame($before, file_get_contents($generated.'/index.md'));
         }
     }
