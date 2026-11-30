@@ -166,3 +166,5 @@ Le registre `WorkspaceCleanupRegistry` conserve la validation des seules cibles 
 ## Installation and documentation diagnostics (ADR 0012)
 
 Component installation, Setup state and local developer documentation services emit English technical errors and progress messages. Setup transitions, runtime paths, rollback checks, generated documentation content, navigation labels, existing project documentation and configuration are unchanged. The regression tests assert English diagnostics without relaxing filesystem or Setup guards.
+
+Composer documentation assembly and publication diagnostics are also emitted in English (ADR 0012), including invalid paths, symlink refusal, size and encoding limits, local edits and publication failures. Audience selection, generated documentation, image processing, checksums and publication safeguards remain unchanged.

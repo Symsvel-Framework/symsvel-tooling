@@ -26,7 +26,7 @@ final class ComposerDocumentationAssembler
      */
     public function developerPages(string $backend): array
     {
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         $pages = [];
         $this->collectDeveloperPages($pages, $backend);
         ksort($pages, SORT_STRING);
@@ -55,7 +55,7 @@ final class ComposerDocumentationAssembler
             'tooling' => $backend.'/vendor/symsvel-framework/tooling/docs',
         ] as $owner => $source) {
             if (is_link($source)) {
-                throw new \RuntimeException('Source documentaire invalide : '.$owner);
+                throw new \RuntimeException('Invalid documentation source: '.$owner);
             }
             $guides = $source.'/guides';
             if (is_dir($guides) || is_link($guides)) {
@@ -71,7 +71,7 @@ final class ComposerDocumentationAssembler
             if (is_string($relative)) {
                 $root = $installed['path'].'/'.$relative;
                 if (is_link($root)) {
-                    throw new \RuntimeException('Source documentaire invalide : '.$module);
+                    throw new \RuntimeException('Invalid documentation source: '.$module);
                 }
                 $guides = $root.'/guides';
                 yield [is_dir($guides) || is_link($guides) ? $guides : $root, 'module', $module];
@@ -87,20 +87,20 @@ final class ComposerDocumentationAssembler
      */
     public function developerAssets(string $backend): array
     {
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         $assets = [];
         $total = 0;
         $types = ['png' => IMAGETYPE_PNG, 'jpg' => IMAGETYPE_JPEG, 'jpeg' => IMAGETYPE_JPEG, 'webp' => IMAGETYPE_WEBP];
         foreach ($this->developerSources($backend) as [$root, $source, $owner]) {
             if (!is_dir($root) || is_link($root)) {
-                throw new \RuntimeException('Source documentaire invalide : '.$owner);
+                throw new \RuntimeException('Invalid documentation source: '.$owner);
             }
             $files = new \RecursiveIteratorIterator(
                 new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
             );
             foreach ($files as $file) {
                 if ($file->isLink()) {
-                    throw new \RuntimeException('Lien symbolique interdit dans la documentation : '.$owner);
+                    throw new \RuntimeException('Symlink refused in documentation: '.$owner);
                 }
                 if (!$file->isFile()) {
                     continue;
@@ -112,18 +112,18 @@ final class ComposerDocumentationAssembler
                 }
                 foreach (explode('/', $relative) as $segment) {
                     if (!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/D', $segment)) {
-                        throw new \RuntimeException('Chemin d’image documentaire invalide : '.$relative);
+                        throw new \RuntimeException('Invalid documentation image path: '.$relative);
                     }
                 }
                 $size = $file->getSize();
                 if ($size < 1 || $size > 2097152 || $total + $size > self::MAX_BYTES) {
-                    throw new \RuntimeException('Volume des images documentaires trop important.');
+                    throw new \RuntimeException('Documentation image volume exceeds limit.');
                 }
                 $bytes = file_get_contents($file->getPathname());
                 $info = is_string($bytes) ? @getimagesizefromstring($bytes) : false;
                 if ($info === false || $info[2] !== $types[$extension]
                     || $info[0] > 8192 || $info[1] > 8192) {
-                    throw new \RuntimeException('Image documentaire invalide : '.$relative);
+                    throw new \RuntimeException('Invalid documentation image: '.$relative);
                 }
                 $assets[] = ['source' => $source, 'owner' => $owner, 'file' => $relative, 'bytes' => $bytes];
                 $total += $size;
@@ -135,7 +135,7 @@ final class ComposerDocumentationAssembler
     /** @return array{path:string, pages:int, changed:bool} */
     public function assemble(string $backend): array
     {
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         $workspace = dirname($backend);
         $pages = [];
         $this->collectDeveloperPages($pages, $backend);
@@ -173,11 +173,11 @@ final class ComposerDocumentationAssembler
         $path = $directory.'/documentation.json';
         foreach ([$var, $directory] as $folder) {
             if (is_link($folder) || (file_exists($folder) && !is_dir($folder))) {
-                throw new \RuntimeException('Répertoire documentaire non fiable.');
+                throw new \RuntimeException('Untrusted documentation directory.');
             }
         }
         if (is_link($path) || (file_exists($path) && !is_file($path))) {
-            throw new \RuntimeException('Publication documentaire non fiable.');
+            throw new \RuntimeException('Untrusted documentation publication.');
         }
         if (is_file($path)) {
             $existing = json_decode((string) file_get_contents($path), true, 16, JSON_THROW_ON_ERROR);
@@ -186,7 +186,7 @@ final class ComposerDocumentationAssembler
                 || !is_array($existing['pages'] ?? null)
                 || !is_string($existing['checksum'] ?? null)
                 || !hash_equals($existing['checksum'], hash('sha256', self::encode($existing['pages'])))) {
-                throw new \RuntimeException('Publication documentaire modifiée localement : refus écriture.');
+                throw new \RuntimeException('Documentation publication modified locally: write refused.');
             }
             if (file_get_contents($path) === $json) {
                 return ['path' => $path, 'pages' => count($pages), 'changed' => false];
@@ -194,16 +194,16 @@ final class ComposerDocumentationAssembler
         }
         foreach ([$var, $directory] as $folder) {
             if (!is_dir($folder) && !mkdir($folder, 0775) && !is_dir($folder)) {
-                throw new \RuntimeException('Création du répertoire documentaire impossible.');
+                throw new \RuntimeException('Unable to create documentation directory.');
             }
         }
         $tmp = tempnam($directory, '.documentation-');
         if ($tmp === false) {
-            throw new \RuntimeException('Publication documentaire temporaire impossible.');
+            throw new \RuntimeException('Unable to create temporary documentation publication.');
         }
         try {
             if (file_put_contents($tmp, $json) === false || !chmod($tmp, 0644) || !rename($tmp, $path)) {
-                throw new \RuntimeException('Publication documentaire impossible.');
+                throw new \RuntimeException('Unable to publish documentation.');
             }
         } finally {
             if (is_file($tmp)) {
@@ -220,14 +220,14 @@ final class ComposerDocumentationAssembler
             || !in_array($source, ['host', 'module'], true)
             || !preg_match('/^[a-z][a-z0-9-]*$/D', $owner)
             || !is_dir($root) || is_link($root)) {
-            throw new \RuntimeException('Source documentaire invalide : '.$owner);
+            throw new \RuntimeException('Invalid documentation source: '.$owner);
         }
         $files = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
         );
         foreach ($files as $file) {
             if ($file->isLink()) {
-                throw new \RuntimeException('Lien symbolique interdit dans la documentation : '.$owner);
+                throw new \RuntimeException('Symlink refused in documentation: '.$owner);
             }
             if (!$file->isFile()) {
                 continue;
@@ -239,29 +239,29 @@ final class ComposerDocumentationAssembler
             $segments = explode('/', $relative);
             if ($relative === '' || str_contains($relative, '\\')
             ) {
-                throw new \RuntimeException('Chemin documentaire invalide : '.$owner);
+                throw new \RuntimeException('Invalid documentation path: '.$owner);
             }
             foreach ($segments as $segment) {
                 if ($segment === '' || $segment === '.' || $segment === '..' || str_starts_with($segment, '.')) {
-                    throw new \RuntimeException('Chemin documentaire invalide : '.$owner);
+                    throw new \RuntimeException('Invalid documentation path: '.$owner);
                 }
             }
             $size = $file->getSize();
             if ($size < 0 || $size > self::MAX_PAGE_BYTES) {
-                throw new \RuntimeException('Page documentaire trop volumineuse : '.$owner);
+                throw new \RuntimeException('Documentation page exceeds size limit: '.$owner);
             }
             $markdown = file_get_contents($file->getPathname());
             if (!is_string($markdown) || preg_match('//u', $markdown) !== 1) {
-                throw new \RuntimeException('Encodage de documentation invalide : '.$owner);
+                throw new \RuntimeException('Invalid documentation encoding: '.$owner);
             }
             $id = $scope.':'.$source.':'.$owner.':'.$relative;
             if (isset($pages[$id])) {
-                throw new \RuntimeException('Collision de documentation : '.$id);
+                throw new \RuntimeException('Documentation collision: '.$id);
             }
             preg_match('/^#\s+(.+)$/m', $markdown, $match);
             $title = trim($match[1] ?? basename($relative, '.md'));
             if (strlen($title) > 500) {
-                throw new \RuntimeException('Titre documentaire trop long : '.$owner);
+                throw new \RuntimeException('Documentation title exceeds length limit: '.$owner);
             }
             $pages[$id] = [
                 'id' => $id, 'scope' => $scope, 'source' => $source,
@@ -270,7 +270,7 @@ final class ComposerDocumentationAssembler
             ];
         }
         if (strlen(self::encode(array_values($pages))) > self::MAX_BYTES) {
-            throw new \RuntimeException('Volume total de documentation trop important.');
+            throw new \RuntimeException('Total documentation volume exceeds limit.');
         }
     }
 

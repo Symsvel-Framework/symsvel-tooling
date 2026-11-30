@@ -135,3 +135,5 @@ Manifest validation, module discovery (local and Composer), dependency planning,
 ModuleMaker technical diagnostics are emitted in English. The generated module contract, documentation templates, licence policy and filesystem cleanup remain unchanged.
 
 Composer module inventory and bundle-map publication diagnostics and standalone ModuleMaker launcher output are in English. Publication permissions, generated manifests, launcher arguments and exit codes remain unchanged.
+
+Composer documentation assembly diagnostics are emitted in English; document and image ownership, validation limits, generated content and local modification protection are unchanged. The two embedded Composer scripts delegate to Tooling and contain no French technical output; their bytes and legacy hook hashes are unchanged.

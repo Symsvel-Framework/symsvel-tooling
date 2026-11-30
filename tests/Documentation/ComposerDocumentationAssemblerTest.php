@@ -105,7 +105,7 @@ final class ComposerDocumentationAssemblerTest extends TestCase
         $data['pages'][0]['markdown'] = 'local modification';
         file_put_contents($path, json_encode($data, JSON_THROW_ON_ERROR));
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('modifiée localement');
+        $this->expectExceptionMessage('Documentation publication modified locally: write refused');
         $assembler->assemble($this->backend);
     }
 
@@ -116,7 +116,7 @@ final class ComposerDocumentationAssemblerTest extends TestCase
             (new ComposerDocumentationAssembler())->assemble($this->backend);
             self::fail('Symlinked Markdown must not be copied into the artifact.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Lien symbolique', $error->getMessage());
+            self::assertStringContainsString('Symlink refused in documentation', $error->getMessage());
             self::assertFileDoesNotExist($this->backend.'/var/symsvel/documentation.json');
         }
     }
