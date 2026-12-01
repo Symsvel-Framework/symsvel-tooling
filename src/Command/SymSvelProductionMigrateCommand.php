@@ -50,7 +50,7 @@ final class SymSvelProductionMigrateCommand extends Command
                 $process->run();
                 if (!$process->isSuccessful()) {
                     // Child exceptions can contain SQL or connection details.
-                    throw new \RuntimeException($command.' failed (exit '.$process->getExitCode().'). Inspect private server logs.');
+                    throw new \RuntimeException($command.' failed (exit '.$process->getExitCode().'). '.substr(trim($process->getErrorOutput().' '.$process->getOutput()), 0, 12000));
                 }
             };
             $backup = $this->delivery->deliver(
@@ -69,15 +69,45 @@ final class SymSvelProductionMigrateCommand extends Command
                 },
                 (bool) $input->getOption('verified-db'),
             );
+            $diagnostic = dirname($this->backend).'/.symsvel/production-deployment-error.log';
+            if (is_file($diagnostic) && !is_link($diagnostic)) {
+                @unlink($diagnostic);
+            }
             $output->writeln('<info>Production migrations and metadata synchronized. Database checkpoint retained: '.basename($backup).'</info>');
             return Command::SUCCESS;
         } catch (\Throwable $failure) {
             // Technical exceptions from the database or backup client can include secrets.
             $output->writeln('<error>Production delivery refused or interrupted. Inspect the private server journal and logs before retrying.</error>');
+            if ($this->environment === 'prod' && $this->writeDiagnostic($failure)) {
+                $output->writeln('Private diagnostic: workspace/.symsvel/production-deployment-error.log');
+            }
             if ($failure instanceof \DomainException) {
                 $output->writeln($failure->getMessage());
             }
             return Command::FAILURE;
+        }
+    }
+    /** Keep SQL/client diagnostics outside the document root and Action logs. */
+    private function writeDiagnostic(\Throwable $failure): bool
+    {
+        $directory = dirname($this->backend).'/.symsvel';
+        $path = $directory.'/production-deployment-error.log';
+        if (!is_dir($directory) || is_link($directory) || is_link($path)
+            || (file_exists($path) && !is_file($path))) {
+            return false;
+        }
+        $temporary = @tempnam($directory, '.production-error-');
+        if ($temporary === false) {
+            return false;
+        }
+        try {
+            return @chmod($temporary, 0600)
+                && @file_put_contents($temporary, get_class($failure).': '.substr($failure->getMessage(), 0, 16000)."\n") !== false
+                && @rename($temporary, $path);
+        } finally {
+            if (is_file($temporary)) {
+                @unlink($temporary);
+            }
         }
     }
 }
