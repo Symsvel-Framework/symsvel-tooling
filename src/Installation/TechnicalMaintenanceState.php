@@ -30,7 +30,7 @@ final class TechnicalMaintenanceState
             }
             try {
                 $json = json_encode(['schema' => 1, 'revision' => $revision], JSON_THROW_ON_ERROR)."\n";
-                if (dirname($temporary) !== $directory || file_put_contents($temporary, $json) !== strlen($json)
+                if (realpath(dirname($temporary)) !== realpath($directory) || file_put_contents($temporary, $json) !== strlen($json)
                     || !chmod($temporary, 0644) || !rename($temporary, $path)) {
                     throw new \RuntimeException('Unable to publish maintenance state.');
                 }

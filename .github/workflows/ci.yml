@@ -157,6 +157,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Verify native maintenance state on Windows
+        run: php vendor/bin/phpunit tests/Installation/TechnicalMaintenanceStateTest.php --display-warnings --fail-on-warning
       - name: Build real local MkDocs site on Windows
         run: php tests/Fixtures/build-documentation-site.php "$env:RUNNER_TEMP/symsvel docs"
       - name: Verify native Composer and npm processes
@@ -186,6 +188,8 @@ jobs:
           tools: composer:v2
           coverage: none
       - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Verify native maintenance state on macOS
+        run: php vendor/bin/phpunit tests/Installation/TechnicalMaintenanceStateTest.php --display-warnings --fail-on-warning
       - name: Verify deferred cleanup on native macOS filesystem
         run: vendor/bin/phpunit tests/Update/WorkspaceCleanupRegistryTest.php --display-warnings --fail-on-warning
 

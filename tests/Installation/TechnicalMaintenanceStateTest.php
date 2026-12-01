@@ -6,6 +6,7 @@ namespace SymSvel\Tooling\Tests\Installation;
 
 use PHPUnit\Framework\TestCase;
 use SymSvel\Tooling\Installation\TechnicalMaintenanceState;
+use Symfony\Component\Process\Process;
 
 final class TechnicalMaintenanceStateTest extends TestCase
 {
@@ -111,6 +112,28 @@ final class TechnicalMaintenanceStateTest extends TestCase
         } catch (\LogicException $exception) {
             self::assertSame('interrupted', $exception->getMessage());
         }
+        self::assertFileExists($this->marker);
+    }
+
+    public function testConcurrentWriterIsRefusedWithoutReleasingItsLock(): void
+    {
+        $path = $this->directory.'/maintenance-state.lock';
+        $process = new Process([PHP_BINARY, '-r', 'require $argv[1]; require $argv[2]; try { (new \SymSvel\Tooling\Installation\TechnicalMaintenanceState())->enter($argv[3], $argv[4]); exit(2); } catch (\RuntimeException $e) { echo $e->getMessage(); exit(0); }',
+            dirname(__DIR__, 2).'/src/Installation/SetupState.php',
+            dirname(__DIR__, 2).'/src/Installation/TechnicalMaintenanceState.php',
+            $this->root, self::REVISION,
+        ]);
+        $lock = fopen($path, 'c+b');
+        self::assertIsResource($lock);
+        try {
+            self::assertTrue(flock($lock, LOCK_EX | LOCK_NB));
+            $process->mustRun();
+            self::assertStringContainsString('Another maintenance state transition is running', $process->getOutput());
+            self::assertFileDoesNotExist($this->marker);
+        } finally {
+            fclose($lock);
+        }
+        (new TechnicalMaintenanceState())->enter($this->root, self::REVISION);
         self::assertFileExists($this->marker);
     }
 
