@@ -12,6 +12,39 @@ namespace SymSvel\Tooling\Installation;
  */
 final class DocumentStorageProvisioner
 {
+    /**
+     * Prepare the native layout and return only the two owned Setup variables.
+     * The caller remains responsible for atomically publishing the environment.
+     *
+     * @return array{STORAGE_ROOT: string, STORAGE_PUBLIC_URL: string}
+     */
+    public function prepareEnvironment(string $backend, string $publicUrl, bool $production): array
+    {
+        $publicUrl = trim($publicUrl);
+        if ('' !== $publicUrl) {
+            $parts = parse_url($publicUrl);
+            $scheme = is_array($parts) ? strtolower($parts['scheme'] ?? '') : '';
+            if (false === $parts || false === filter_var($publicUrl, FILTER_VALIDATE_URL)
+                || !in_array($scheme, ['http', 'https'], true)
+                || ($production && 'https' !== $scheme)
+                || !isset($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+                || array_key_exists('query', $parts) || array_key_exists('fragment', $parts)
+                || str_contains($publicUrl, '\\')
+                || 1 === preg_match('/[\x00-\x20\x7f]/', $publicUrl)
+                || (isset($parts['port']) && ($parts['port'] < 1 || $parts['port'] > 65535))
+            ) {
+                throw new \InvalidArgumentException('documents.provision.invalid_public_url');
+            }
+            $publicUrl = rtrim($publicUrl, '/');
+        }
+
+        $result = $this->provision($backend);
+        return [
+            'STORAGE_ROOT' => str_replace(DIRECTORY_SEPARATOR, '/', $result['root']),
+            'STORAGE_PUBLIC_URL' => $publicUrl,
+        ];
+    }
+
     /** @return array{root: string, created: list<string>} */
     public function provision(string $backend): array
     {

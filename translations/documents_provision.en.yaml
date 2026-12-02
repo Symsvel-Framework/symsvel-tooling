@@ -1,3 +1,4 @@
 documents.provision.invalid_backend: 'Invalid backend directory for document storage.'
 documents.provision.unsafe_path: 'Unsafe document storage path.'
 documents.provision.create_failed: 'Unable to create the document storage directory.'
+documents.provision.invalid_public_url: 'Invalid public storage URL. Use HTTPS in production, or leave this field empty.'

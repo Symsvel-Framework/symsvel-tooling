@@ -34,6 +34,67 @@ final class DocumentStorageProvisionerTest extends TestCase
         rmdir($this->workspace);
     }
 
+    public function testPreparesEnvironmentForBothPublicUrlModes(): void
+    {
+        $provisioner = new DocumentStorageProvisioner();
+        $root = str_replace(DIRECTORY_SEPARATOR, '/', realpath($this->workspace).DIRECTORY_SEPARATOR.'storage');
+
+        self::assertSame([
+            'STORAGE_ROOT' => $root,
+            'STORAGE_PUBLIC_URL' => '',
+        ], $provisioner->prepareEnvironment($this->workspace.'/backend', '', false));
+        file_put_contents($root.'/private/existing.txt', 'preserved');
+        self::assertSame([
+            'STORAGE_ROOT' => $root,
+            'STORAGE_PUBLIC_URL' => 'https://cdn.example.test/files',
+        ], $provisioner->prepareEnvironment($this->workspace.'/backend', ' https://cdn.example.test/files/ ', true));
+        self::assertSame('preserved', file_get_contents($root.'/private/existing.txt'));
+        self::assertSame('http://localhost:8080', $provisioner->prepareEnvironment($this->workspace.'/backend', 'http://localhost:8080', false)['STORAGE_PUBLIC_URL']);
+        self::assertSame('', $provisioner->prepareEnvironment($this->workspace.'/backend', '', true)['STORAGE_PUBLIC_URL']);
+    }
+
+    public function testRejectsInvalidPublicUrlsBeforeCreatingAnyDirectories(): void
+    {
+        $provisioner = new DocumentStorageProvisioner();
+        foreach ([
+            ['http://cdn.example.test', true],
+            ['//cdn.example.test', false],
+            ['https://user:pass@cdn.example.test', false],
+            ['https://cdn.example.test?query=x', false],
+            ['https://cdn.example.test#fragment', false],
+            ['https://cdn.example.test/a\\b', false],
+            ['https://cdn.example.test/a'.chr(10).'b', false],
+            ['https://cdn.example.test:0', false],
+            ['file:///storage/public', false],
+        ] as [$url, $production]) {
+            try {
+                $provisioner->prepareEnvironment($this->workspace.'/backend', $url, $production);
+                self::fail('Expected invalid public URL rejection.');
+            } catch (\InvalidArgumentException $exception) {
+                self::assertSame('documents.provision.invalid_public_url', $exception->getMessage());
+            }
+            self::assertDirectoryDoesNotExist($this->workspace.'/storage');
+        }
+    }
+
+    public function testSetupErrorCataloguesHaveExactKeyParity(): void
+    {
+        $directory = dirname(__DIR__, 2).'/translations';
+        $expected = [
+            'documents.provision.create_failed',
+            'documents.provision.invalid_backend',
+            'documents.provision.invalid_public_url',
+            'documents.provision.unsafe_path',
+        ];
+        foreach (['en', 'fr'] as $locale) {
+            $source = (string) file_get_contents($directory.'/documents_provision.'.$locale.'.yaml');
+            preg_match_all("/^(documents\\.provision\\.[a-z_]+): '[^'\\r\\n]+'$/m", $source, $matches);
+            $keys = $matches[1];
+            sort($keys);
+            self::assertSame($expected, $keys);
+        }
+    }
+
     public function testCreatesOnlySiblingAndPreservesExistingFilesAndModes(): void
     {
         $provisioner = new DocumentStorageProvisioner();
