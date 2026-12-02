@@ -2,3 +2,5 @@ documents.provision.invalid_backend: 'Invalid backend directory for document sto
 documents.provision.unsafe_path: 'Unsafe document storage path.'
 documents.provision.create_failed: 'Unable to create the document storage directory.'
 documents.provision.invalid_public_url: 'Invalid public storage URL. Use HTTPS in production, or leave this field empty.'
+documents.provision.probe_failed: 'The current account cannot safely write and publish documents on this storage volume.'
+documents.provision.probe_cleanup_failed: 'Document storage verification could not remove its temporary probe files.'

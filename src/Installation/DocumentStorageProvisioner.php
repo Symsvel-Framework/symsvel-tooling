@@ -39,6 +39,7 @@ final class DocumentStorageProvisioner
         }
 
         $result = $this->provision($backend);
+        $this->qualifyVolume($result['root']);
         return [
             'STORAGE_ROOT' => str_replace(DIRECTORY_SEPARATOR, '/', $result['root']),
             'STORAGE_PUBLIC_URL' => $publicUrl,
@@ -86,6 +87,72 @@ final class DocumentStorageProvisioner
         }
 
         return ['root' => $root, 'created' => $created];
+    }
+
+    /**
+     * Exercise the same physical primitives required by the runtime operator.
+     * Probe names are random, hidden, contain no document data and are never
+     * used to overwrite or clean up pre-existing nodes.
+     */
+    private function qualifyVolume(string $root): void
+    {
+        $name = '.documents-probe-'.bin2hex(random_bytes(16));
+        $staging = $root.DIRECTORY_SEPARATOR.$name;
+        $stream = @fopen($staging, 'xb');
+        if (false === $stream) {
+            throw new \RuntimeException('documents.provision.probe_failed');
+        }
+
+        $directories = [];
+        $links = [];
+        $cleanupFailed = false;
+        try {
+            $bytes = random_bytes(32);
+            if (!@chmod($staging, 0600) || strlen($bytes) !== @fwrite($stream, $bytes)
+                || !@fflush($stream) || !@fsync($stream)) {
+                throw new \RuntimeException('documents.provision.probe_failed');
+            }
+            fclose($stream);
+
+            foreach (['public', 'private', 'system'] as $space) {
+                $parent = $root.DIRECTORY_SEPARATOR.$space;
+                $this->assertDirectoryOrMissing($parent);
+                $directory = $parent.DIRECTORY_SEPARATOR.$name;
+                if (!@mkdir($directory, 0700)) {
+                    throw new \RuntimeException('documents.provision.probe_failed');
+                }
+                $directories[] = $directory;
+                $target = $directory.DIRECTORY_SEPARATOR.'probe';
+                if (!@chmod($staging, 'public' === $space ? 0644 : 0600)
+                    || !@link($staging, $target)) {
+                    throw new \RuntimeException('documents.provision.probe_failed');
+                }
+                $links[] = $target;
+                if (@file_get_contents($target) !== $bytes) {
+                    throw new \RuntimeException('documents.provision.probe_failed');
+                }
+            }
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+            foreach (array_reverse($links) as $link) {
+                if (!@unlink($link)) {
+                    $cleanupFailed = true;
+                }
+            }
+            foreach (array_reverse($directories) as $directory) {
+                if (!@rmdir($directory)) {
+                    $cleanupFailed = true;
+                }
+            }
+            if (!@unlink($staging)) {
+                $cleanupFailed = true;
+            }
+            if ($cleanupFailed) {
+                throw new \RuntimeException('documents.provision.probe_cleanup_failed');
+            }
+        }
     }
 
     private function assertDirectoryOrMissing(string $path): void

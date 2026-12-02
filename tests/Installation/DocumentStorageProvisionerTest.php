@@ -53,6 +53,57 @@ final class DocumentStorageProvisionerTest extends TestCase
         self::assertSame('', $provisioner->prepareEnvironment($this->workspace.'/backend', '', true)['STORAGE_PUBLIC_URL']);
     }
 
+    public function testEffectiveVolumeProbeLeavesNoArtifactsOrExistingChanges(): void
+    {
+        $provisioner = new DocumentStorageProvisioner();
+        $root = $provisioner->provision($this->workspace.'/backend')['root'];
+        file_put_contents($root.'/private/existing.txt', 'private bytes');
+        file_put_contents($root.'/public/existing.txt', 'public bytes');
+        file_put_contents($root.'/system/existing.txt', 'internal bytes');
+        $before = [];
+        foreach (['public', 'private', 'system'] as $space) {
+            $before[$space] = fileperms($root.'/'.$space) & 0777;
+        }
+        $provisioner->prepareEnvironment($this->workspace.'/backend', '', false);
+        $provisioner->prepareEnvironment($this->workspace.'/backend', '', true);
+        self::assertSame(['.', '..', 'private', 'public', 'system'], scandir($root));
+        foreach (['public', 'private', 'system'] as $space) {
+            self::assertSame(['.', '..', 'existing.txt'], scandir($root.'/'.$space));
+            self::assertSame($before[$space], fileperms($root.'/'.$space) & 0777);
+        }
+        self::assertSame('private bytes', file_get_contents($root.'/private/existing.txt'));
+        self::assertSame('public bytes', file_get_contents($root.'/public/existing.txt'));
+        self::assertSame('internal bytes', file_get_contents($root.'/system/existing.txt'));
+    }
+
+    public function testReadOnlyProtectedDirectoryFailsWithoutLeavingProbeArtifacts(): void
+    {
+        if ('Windows' === PHP_OS_FAMILY) {
+            self::markTestSkipped('POSIX mode test; NTFS ACL qualification is separate.');
+        }
+        $provisioner = new DocumentStorageProvisioner();
+        $root = $provisioner->provision($this->workspace.'/backend')['root'];
+        chmod($root.'/private', 0500);
+        clearstatcache(true, $root.'/private');
+        try {
+            if (is_writable($root.'/private')) {
+                self::markTestSkipped('Runner can bypass directory mode restrictions.');
+            }
+            try {
+                $provisioner->prepareEnvironment($this->workspace.'/backend', '', false);
+                self::fail('Expected effective volume probe failure.');
+            } catch (\RuntimeException $exception) {
+                self::assertSame('documents.provision.probe_failed', $exception->getMessage());
+            }
+            self::assertSame(['.', '..', 'private', 'public', 'system'], scandir($root));
+            foreach (['public', 'private', 'system'] as $space) {
+                self::assertSame(['.', '..'], scandir($root.'/'.$space));
+            }
+        } finally {
+            chmod($root.'/private', 0700);
+        }
+    }
+
     public function testRejectsInvalidPublicUrlsBeforeCreatingAnyDirectories(): void
     {
         $provisioner = new DocumentStorageProvisioner();
@@ -84,6 +135,8 @@ final class DocumentStorageProvisionerTest extends TestCase
             'documents.provision.create_failed',
             'documents.provision.invalid_backend',
             'documents.provision.invalid_public_url',
+            'documents.provision.probe_cleanup_failed',
+            'documents.provision.probe_failed',
             'documents.provision.unsafe_path',
         ];
         foreach (['en', 'fr'] as $locale) {

@@ -157,6 +157,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Verify native document storage volume
+        run: php vendor/bin/phpunit tests/Installation/DocumentStorageProvisionerTest.php --display-skipped --fail-on-warning
       - name: Verify native maintenance state on Windows
         run: php vendor/bin/phpunit tests/Installation/TechnicalMaintenanceStateTest.php --display-warnings --fail-on-warning
       - name: Build real local MkDocs site on Windows
@@ -188,6 +190,8 @@ jobs:
           tools: composer:v2
           coverage: none
       - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Verify native document storage volume
+        run: php vendor/bin/phpunit tests/Installation/DocumentStorageProvisionerTest.php --display-skipped --fail-on-warning
       - name: Verify native maintenance state on macOS
         run: php vendor/bin/phpunit tests/Installation/TechnicalMaintenanceStateTest.php --display-warnings --fail-on-warning
       - name: Verify deferred cleanup on native macOS filesystem
