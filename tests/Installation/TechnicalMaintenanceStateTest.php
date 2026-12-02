@@ -23,6 +23,7 @@ final class TechnicalMaintenanceStateTest extends TestCase
         $this->marker = $this->directory.'/maintenance.json';
         mkdir($this->directory, 0777, true);
         file_put_contents($this->directory.'/setup.json', '{"schema":1,"status":"completed"}');
+        touch($this->directory.'/maintenance-requests.lock');
     }
 
     protected function tearDown(): void
@@ -44,13 +45,13 @@ final class TechnicalMaintenanceStateTest extends TestCase
         self::assertSame($original, file_get_contents($this->marker));
 
         try {
-            $state->complete($this->root, self::REVISION, static fn (): bool => false);
+            $state->deliver($this->root, self::REVISION, static fn (): bool => false);
             self::fail('Failed verification must retain maintenance.');
         } catch (\RuntimeException $exception) {
             self::assertStringContainsString('verification failed', $exception->getMessage());
         }
         self::assertSame($original, file_get_contents($this->marker));
-        $state->complete($this->root, self::REVISION, function (): bool {
+        $state->deliver($this->root, self::REVISION, function (): bool {
             self::assertFileExists($this->marker);
             return true;
         });
@@ -69,12 +70,12 @@ final class TechnicalMaintenanceStateTest extends TestCase
             self::assertStringContainsString('interrupted maintenance revision', $exception->getMessage());
         }
         try {
-            $state->complete($this->root, self::OTHER, static function (): bool {
+            $state->deliver($this->root, self::OTHER, static function (): bool {
                 self::fail('Verification must not run for another revision.');
             });
             self::fail('Different revision must not clear maintenance.');
         } catch (\DomainException $exception) {
-            self::assertStringContainsString('does not match', $exception->getMessage());
+            self::assertStringContainsString('interrupted maintenance revision', $exception->getMessage());
         }
         self::assertSame(self::REVISION, json_decode(file_get_contents($this->marker), true)['revision']);
     }
@@ -83,9 +84,9 @@ final class TechnicalMaintenanceStateTest extends TestCase
     {
         $state = new TechnicalMaintenanceState();
         $state->enter($this->root, self::REVISION);
-        $journal = $this->directory.'/production-migrations.json';
+        $journal = $this->directory.'/module-removal-recovery.json';
         try {
-            $state->complete($this->root, self::REVISION, static function () use ($journal): bool {
+            $state->deliver($this->root, self::REVISION, static function () use ($journal): bool {
                 file_put_contents($journal, '{}');
                 return true;
             });
@@ -95,7 +96,7 @@ final class TechnicalMaintenanceStateTest extends TestCase
         }
         self::assertFileExists($this->marker);
         $this->expectException(\RuntimeException::class);
-        $state->complete($this->root, self::REVISION, static function (): bool {
+        $state->deliver($this->root, self::REVISION, static function (): bool {
             self::fail('Verification must not run with a pending journal.');
         });
     }
@@ -105,7 +106,7 @@ final class TechnicalMaintenanceStateTest extends TestCase
         $state = new TechnicalMaintenanceState();
         $state->enter($this->root, self::REVISION);
         try {
-            $state->complete($this->root, self::REVISION, static function (): bool {
+            $state->deliver($this->root, self::REVISION, static function (): bool {
                 throw new \LogicException('interrupted');
             });
             self::fail('Expected interruption.');
@@ -135,6 +136,67 @@ final class TechnicalMaintenanceStateTest extends TestCase
         }
         (new TechnicalMaintenanceState())->enter($this->root, self::REVISION);
         self::assertFileExists($this->marker);
+    }
+
+    public function testMissingNativeRequestLockCannotStartDelivery(): void
+    {
+        unlink($this->directory.'/maintenance-requests.lock');
+        try {
+            (new TechnicalMaintenanceState())->deliver($this->root, self::REVISION, static function (): bool {
+                self::fail('Delivery must not run without an installed request lock.');
+            }, 0);
+            self::fail('Missing native request lock must be refused.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('missing or unsafe', $exception->getMessage());
+        }
+        self::assertFileExists($this->marker);
+    }
+
+    public function testActiveRequestTimesOutThenSameRevisionCanResume(): void
+    {
+        $lockPath = $this->directory.'/maintenance-requests.lock';
+        $lock = fopen($lockPath, 'rb');
+        self::assertIsResource($lock);
+        $process = new Process([PHP_BINARY, '-r', 'require $argv[1]; require $argv[2]; try { (new \SymSvel\Tooling\Installation\TechnicalMaintenanceState())->deliver($argv[3], $argv[4], static function (): bool { exit(3); }, 0); exit(2); } catch (\RuntimeException $e) { echo $e->getMessage(); exit(0); }',
+            dirname(__DIR__, 2).'/src/Installation/SetupState.php',
+            dirname(__DIR__, 2).'/src/Installation/TechnicalMaintenanceState.php',
+            $this->root, self::REVISION,
+        ]);
+        try {
+            self::assertTrue(flock($lock, LOCK_SH | LOCK_NB));
+            $process->mustRun();
+            self::assertStringContainsString('Request drain timed out', $process->getOutput());
+            self::assertFileExists($this->marker);
+        } finally {
+            fclose($lock);
+        }
+        (new TechnicalMaintenanceState())->deliver($this->root, self::REVISION, function () use ($lockPath): bool {
+            self::assertFileExists($this->marker);
+            $probe = new Process([PHP_BINARY, '-r', '$f=fopen($argv[1], "rb"); exit(flock($f, LOCK_SH|LOCK_NB) ? 1 : 0);', $lockPath]);
+            $probe->mustRun();
+            return true;
+        }, 0);
+        self::assertFileDoesNotExist($this->marker);
+        self::assertFileExists($lockPath);
+    }
+
+    public function testProductionJournalMayBeResumedButMustBeClearedBeforeRelease(): void
+    {
+        $state = new TechnicalMaintenanceState();
+        $state->enter($this->root, self::REVISION);
+        $journal = $this->directory.'/production-migrations.json';
+        file_put_contents($journal, '{}');
+        try {
+            $state->deliver($this->root, self::REVISION, static fn (): bool => true, 0);
+            self::fail('Incomplete production journal must retain maintenance.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('Unresolved production recovery', $exception->getMessage());
+        }
+        self::assertFileExists($this->marker);
+        $state->deliver($this->root, self::REVISION, static function () use ($journal): bool {
+            return unlink($journal);
+        }, 0);
+        self::assertFileDoesNotExist($this->marker);
     }
 
     public function testMalformedMarkerIsNeverOverwritten(): void

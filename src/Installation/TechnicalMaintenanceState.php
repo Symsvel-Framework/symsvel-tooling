@@ -6,7 +6,7 @@ namespace SymSvel\Tooling\Installation;
 
 /**
  * Persistent technical maintenance, independent of Settings and of Symfony.
- * This is a state writer, not a request-draining or deployment engine.
+ * Coordinates the marker and native request lock, not the migration engine.
  */
 final class TechnicalMaintenanceState
 {
@@ -43,29 +43,68 @@ final class TechnicalMaintenanceState
     }
 
     /**
-     * Internal operation for the eventual delivery orchestrator. Never expose
-     * it as an unrestricted HTTP or CLI switch. A false result or exception
-     * leaves the marker in place.
+     * Run a single delivery under both transition and exclusive request locks.
+     * The callback owns mutation and actual verification, including any
+     * production migration recovery. Failure retains the marker.
      *
-     * @param callable():bool $verifyDelivery
+     * @param callable():bool $deliverAndVerify
      */
-    public function complete(string $workspace, string $revision, callable $verifyDelivery): void
+    public function deliver(string $workspace, string $revision, callable $deliverAndVerify, int $timeoutSeconds = 120): void
     {
-        $this->validateRevision($revision);
-        $this->withLock($workspace, function (string $directory) use ($revision, $verifyDelivery): void {
+        if ($timeoutSeconds < 0 || $timeoutSeconds > 3600) {
+            throw new \InvalidArgumentException('Invalid request drain timeout.');
+        }
+        $this->enter($workspace, $revision);
+        $this->withLock($workspace, function (string $directory) use ($revision, $deliverAndVerify, $timeoutSeconds): void {
             $path = $directory.'/maintenance.json';
             if ($this->read($path) !== $revision) {
                 throw new \DomainException('Maintenance revision does not match.');
             }
-            $this->assertNoRecovery($directory);
-            if ($verifyDelivery() !== true) {
-                throw new \RuntimeException('Delivery verification failed; maintenance remains active.');
-            }
-            $this->assertNoRecovery($directory);
-            if ($this->read($path) !== $revision || !unlink($path)) {
-                throw new \RuntimeException('Unable to release technical maintenance.');
-            }
+            $this->assertNoRecovery($directory, true);
+            $this->withDrainedRequests($directory, $timeoutSeconds, function () use ($directory, $path, $revision, $deliverAndVerify): void {
+                // A production migration journal may be resumed only by the
+                // existing delivery engine. All journals must be gone before release.
+                if ($deliverAndVerify() !== true) {
+                    throw new \RuntimeException('Delivery verification failed; maintenance remains active.');
+                }
+                $this->assertNoRecovery($directory);
+                if ($this->read($path) !== $revision || !unlink($path)) {
+                    throw new \RuntimeException('Unable to release technical maintenance.');
+                }
+            });
         });
+    }
+
+    /** @param callable():void $operation */
+    private function withDrainedRequests(string $directory, int $timeoutSeconds, callable $operation): void
+    {
+        $path = $directory.'/maintenance-requests.lock';
+        clearstatcache(true, $path);
+        // Do not create a missing lock here: the installed Back must already
+        // participate in this protocol. A marker alone cannot prove that.
+        if (is_link($path) || !is_file($path)) {
+            throw new \RuntimeException('Native request lock is missing or unsafe; maintenance remains active.');
+        }
+        $lock = @fopen($path, 'rb');
+        if ($lock === false) {
+            throw new \RuntimeException('Native request lock is unreadable; maintenance remains active.');
+        }
+        try {
+            $deadline = hrtime(true) + $timeoutSeconds * 1_000_000_000;
+            do {
+                if (flock($lock, LOCK_EX | LOCK_NB)) {
+                    $operation();
+                    return;
+                }
+                if (hrtime(true) >= $deadline) {
+                    break;
+                }
+                usleep(50_000);
+            } while (true);
+            throw new \RuntimeException('Request drain timed out; maintenance remains active.');
+        } finally {
+            fclose($lock);
+        }
     }
 
     private function validateRevision(string $revision): void
@@ -97,9 +136,12 @@ final class TechnicalMaintenanceState
         return $state['revision'];
     }
 
-    private function assertNoRecovery(string $directory): void
+    private function assertNoRecovery(string $directory, bool $allowProduction = false): void
     {
         foreach (['production-migrations.json', 'migration-recovery.json', 'module-removal-recovery.json'] as $name) {
+            if ($allowProduction && $name === 'production-migrations.json') {
+                continue;
+            }
             $path = $directory.'/'.$name;
             clearstatcache(true, $path);
             if (is_link($path) || file_exists($path)) {
