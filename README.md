@@ -177,3 +177,7 @@ SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière 
 FR : la commande de vérification prod `symsvel:production:verify --revision=<SHA> --env=prod --no-interaction` est réservée à la CLI. Elle contrôle la connexion BDD et la liveness interne du kernel sous le marqueur de maintenance de la révision. Elle ne rouvre jamais le service. Voir docs/ci.md pour les prérequis, tests et limites ; raccordement CD en cours.
 
 EN: the production verification command `symsvel:production:verify --revision=<SHA> --env=prod --no-interaction` is CLI-only. It checks database connectivity and internal kernel liveness under the revision's maintenance marker. It never reopens the service. See docs/ci.md for prerequisites, tests and limitations; CD wiring is in progress.
+
+FR : l'adaptateur interne CLI `bin/symsvel-production-deliver.php` conserve le verrou natif durant la mutation du transport Git et la vérification fixe du kernel/BDD dans un nouveau processus PHP. Il ne dépend pas de Composer pendant la mutation ; voir docs/ci.md pour les responsabilités du transport et les qualifications encore requises.
+
+EN: internal CLI adapter `bin/symsvel-production-deliver.php` holds native maintenance throughout Git transport mutation and fixed kernel/database verification in a fresh PHP process. No Composer autoload during mutation; see docs/ci.md for transport responsibilities and remaining qualification.
