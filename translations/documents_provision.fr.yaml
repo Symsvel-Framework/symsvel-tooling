@@ -1,0 +1,3 @@
+documents.provision.invalid_backend: 'Répertoire backend invalide pour le stockage documentaire.'
+documents.provision.unsafe_path: 'Chemin de stockage documentaire non sécurisé.'
+documents.provision.create_failed: 'Impossible de créer le répertoire de stockage documentaire.'
