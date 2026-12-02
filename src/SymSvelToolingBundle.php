@@ -8,6 +8,7 @@ use SymSvel\Tooling\Command\SymSvelInstallCommand;
 use SymSvel\Tooling\Command\SymSvelSetupFinalizeCommand;
 use SymSvel\Tooling\Command\SymSvelSetupDatabaseCommand;
 use SymSvel\Tooling\Command\SymSvelProductionMigrateCommand;
+use SymSvel\Tooling\Command\SymSvelProductionVerifyCommand;
 use SymSvel\Tooling\Command\SymSvelSetupCompleteCommand;
 use SymSvel\Tooling\Command\SymSvelMakeModuleCommand;
 use SymSvel\Tooling\Command\SymSvelDocumentationSyncCommand;
@@ -170,6 +171,9 @@ final class SymSvelToolingBundle extends AbstractBundle
             ->autowire()
             ->autoconfigure()
             ->set(SymSvelProductionMigrateCommand::class)
+            ->autowire()
+            ->autoconfigure()
+            ->set(SymSvelProductionVerifyCommand::class)
             ->autowire()
             ->autoconfigure()
             ->set(SymSvelSetupDatabaseCommand::class)

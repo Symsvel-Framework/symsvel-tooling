@@ -107,6 +107,21 @@ final class TechnicalMaintenanceState
         }
     }
 
+    /** Read-only check for the local readiness command; never clears the gate. */
+    public function assertActiveRevision(string $workspace, string $revision): void
+    {
+        $this->validateRevision($revision);
+        $root = realpath($workspace);
+        if ($root === false || (new SetupState())->read($root) !== SetupState::COMPLETED) {
+            throw new \DomainException('Technical maintenance requires a completed Setup.');
+        }
+        $directory = $root.'/.symsvel';
+        if (is_link($directory) || !is_dir($directory) || !is_readable($directory)
+            || $this->read($directory.'/maintenance.json') !== $revision) {
+            throw new \RuntimeException('Expected technical maintenance revision is not active.');
+        }
+    }
+
     private function validateRevision(string $revision): void
     {
         if (preg_match('/^[a-f0-9]{40}$/D', $revision) !== 1) {

@@ -171,3 +171,9 @@ Correctif de syntaxe des tests de rollback : les deux clauses `catch` utilisent 
 SymSvel est un projet en cours de développement. Pour contribuer, proposer une amélioration ou échanger avec le mainteneur : **[xavier@xavier-tezza.fr](mailto:xavier@xavier-tezza.fr)**.
 
 SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière ! 🍺** (lien PayPal à compléter avant l'ouverture publique).
+
+### Vérification interne de livraison / Internal delivery verification
+
+FR : la commande de vérification prod `symsvel:production:verify --revision=<SHA> --env=prod --no-interaction` est réservée à la CLI. Elle contrôle la connexion BDD et la liveness interne du kernel sous le marqueur de maintenance de la révision. Elle ne rouvre jamais le service. Voir docs/ci.md pour les prérequis, tests et limites ; raccordement CD en cours.
+
+EN: the production verification command `symsvel:production:verify --revision=<SHA> --env=prod --no-interaction` is CLI-only. It checks database connectivity and internal kernel liveness under the revision's maintenance marker. It never reopens the service. See docs/ci.md for prerequisites, tests and limitations; CD wiring is in progress.
