@@ -9,6 +9,8 @@ use SymSvel\Module\Documents\Persistence\DocumentRepository;
 use SymSvel\Module\Documents\Recovery\DocumentRecovery;
 use SymSvel\Module\Documents\Storage\LocalStorageOperator;
 use SymSvel\Tooling\Installation\DocumentStorageProvisioner;
+use SymSvel\Tooling\Installation\DocumentRecoveryRunner;
+use SymSvel\Module\Users\Recovery\UserAvatarRecovery;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
@@ -59,21 +61,31 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
             $id = $input->getArgument('id');
             $limit = $input->getOption('limit');
             $after = $input->getOption('after');
-            if (!in_array($kind, ['creation', 'deletion'], true)
+            if (!in_array($kind, ['creation', 'deletion', 'avatar'], true)
                 || (null !== $id && (null !== $limit || null !== $after || 1 !== preg_match('/\A[0-9a-f]{32}\z/D', $id)))
                 || (null !== $after && 1 !== preg_match('/\A[0-9a-f]{32}\z/D', $after))
                 || (null !== $limit && 1 !== preg_match('/\A(?:[1-9][0-9]{0,2}|1000)\z/D', (string) $limit))) {
                 throw new \InvalidArgumentException('documents.lifecycle.invalid_recovery_query');
             }
+            if ($kind === 'avatar' && !class_exists(UserAvatarRecovery::class)) {
+                throw new \DomainException('users.avatar.module_unavailable');
+            }
+            // Avatar inspection needs the actual volume, including listing.
+            // Documents-only metadata listing retains its offline behavior.
+            $avatar = $kind === 'avatar'
+                ? DocumentRecoveryRunner::avatarRecovery($this->connection, $this->provisioner->existingRoot($this->backend, $this->storageRoot))
+                : null;
             $repository = new DocumentRepository($this->connection);
             $write($this->messages->message('status_advisory', $locale));
             if (null === $id) {
                 // Metadata listing remains usable even with unmounted storage.
                 // No probe, no filesystem mutation, no maintenance transition.
                 $size = (int) ($limit ?? 100);
-                $ids = 'creation' === $kind
-                    ? $repository->pendingIds($size, $after)
-                    : $repository->deletionIds($size, $after);
+                $ids = match ($kind) {
+                    'creation' => $repository->pendingIds($size, $after),
+                    'deletion' => $repository->deletionIds($size, $after),
+                    'avatar' => $avatar->operationIds($size, $after),
+                };
                 if ([] === $ids) {
                     $write($this->messages->message('status_empty', $locale));
                 }
@@ -83,6 +95,21 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
                 if (count($ids) === $size) {
                     $write($this->messages->message('status_next', $locale).' --after='.end($ids));
                 }
+
+                return Command::SUCCESS;
+            }
+
+            if ($avatar !== null) {
+                $entry = $avatar->inspect($id);
+                $write($id.': '.$this->messages->message('avatar_phase_'.$entry['phase'], $locale));
+                $write($this->messages->message('avatar_owner', $locale).': '.$entry['user_id']);
+                if ($entry['document_id'] !== null) {
+                    $write($this->messages->message('avatar_document', $locale).': '.$entry['document_id']);
+                }
+                if ($entry['document_phase'] !== null) {
+                    $write($this->messages->message('avatar_document_'.$entry['document_phase'], $locale));
+                }
+                $write($this->messages->message('status_'.$entry['status']->value, $locale));
 
                 return Command::SUCCESS;
             }

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // Explicit standalone CI fixture using actual optional Documents sources.
-if ($argc !== 2 || getenv('GITHUB_ACTIONS') !== 'true') {
+if ($argc !== 3 || getenv('GITHUB_ACTIONS') !== 'true') {
     throw new RuntimeException('Run only with the isolated Documents CI checkout.');
 }
 $module = realpath($argv[1]);
@@ -12,6 +12,11 @@ if ($module === false || !is_file($module.'/vendor/autoload.php')) {
 }
 $loader = require $module.'/vendor/autoload.php';
 $loader->addPsr4('SymSvel\\Tooling\\', dirname(__DIR__, 2).'/src');
+$users = realpath($argv[2]);
+if ($users === false || !is_file($users.'/back/src/Recovery/UserAvatarRecovery.php')) {
+    throw new RuntimeException('Users CI sources missing.');
+}
+$loader->addPsr4('SymSvel\\Module\\Users\\', $users.'/back/src');
 require_once $module.'/back/tests/Integration/DatabaseFixture.php';
 
 use SymSvel\Module\Documents\DocumentService;
@@ -243,7 +248,79 @@ try {
     check(!file_exists($workspace.'/unmounted'), 'Inspection provisioned storage.');
     check($snapshot() === $before && $manifest() === $filesBefore, 'Read-only inspection modified state.');
     check(!file_exists($marker), 'Read-only inspection created maintenance marker.');
-    echo "Real Documents recovery runner, Symfony Console, read-only status and FR/EN fallback qualified.\n";
+    // Real Users source migrations and private files, using the existing
+    // native CLI/lock/translation qualification workspace.
+    $manager = $connection->createSchemaManager();
+    $beforeUsers = $manager->introspectSchema();
+    $afterUsers = clone $beforeUsers;
+    foreach (['20200101000230', '20261115000002', '20261117000002', '20261127134501', '20261128101501', '20261203160000'] as $version) {
+        require_once $users.'/Migration/Version'.$version.'.php';
+        $class = 'DoctrineMigrations\\Version'.$version;
+        (new $class($connection, new \Psr\Log\NullLogger()))->up($afterUsers);
+    }
+    foreach ($connection->getDatabasePlatform()->getAlterSchemaSQL($manager->createComparator()->compareSchemas($beforeUsers, $afterUsers)) as $sql) {
+        $connection->executeStatement($sql);
+    }
+    foreach ([12, 34] as $owner) {
+        $connection->insert('symsvel_users', [
+            'id' => $owner, 'email' => $owner.'@example.test', 'password_hash' => '!TEST!',
+            'enabled' => true, 'created_at' => '2026-12-01 10:00:00',
+        ]);
+    }
+
+    $relations = new \SymSvel\Module\Users\Service\UserAvatarRelations($connection, $service);
+    $avatars = new \SymSvel\Module\Users\Service\UserAvatarStorage($service);
+    $upload = static function (int $owner, string $operation) use ($avatars, $workspace) {
+        $path = tempnam($workspace, 'avatar-');
+        file_put_contents($path, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', true));
+        try {
+            return $avatars->upload($owner, $operation, new \Symfony\Component\HttpFoundation\File\UploadedFile($path, 'avatar.png', 'image/png', UPLOAD_ERR_OK, true));
+        } finally {
+            unlink($path);
+        }
+    };
+    $initial = $relations->beginUpload(12);
+    $old = $upload(12, $initial);
+    $relations->attach(12, $initial, $old);
+    $otherOperation = $relations->beginUpload(34);
+    $other = $upload(34, $otherOperation);
+    $relations->attach(34, $otherOperation, $other);
+    $abandoned = $relations->beginUpload(12);
+    $new = $upload(12, $abandoned);
+    $avatarArgs = ['kind' => 'avatar', 'id' => $abandoned, '--locale' => 'fr'];
+    check($status->execute($avatarArgs) === 0, 'Avatar inspection failed.');
+    check(str_contains($status->getDisplay(), $new->id), 'Avatar document correlation missing.');
+    check(str_contains($status->getDisplay(), $translator->trans('documents.cli.avatar_phase_creating', [], 'documents_recovery_cli', 'fr')), 'Avatar inspection not translated.');
+    check($status->execute(['kind' => 'avatar', '--limit' => '1']) === 0 && str_contains($status->getDisplay(), $abandoned), 'Avatar listing failed.');
+
+    $avatarOptions = [
+        'action' => 'abandon-avatar', 'id' => $abandoned, '--writers-stopped' => true,
+        '--volume-confirmed' => true, '--locale' => 'fr',
+    ];
+    check($tester->execute($avatarOptions) === 1, 'Avatar recovery accepted unqualified HTTP gate.');
+    $avatarOptions['--http-gate-confirmed'] = true;
+    $avatarOptions['--writers-stopped'] = false;
+    check($tester->execute($avatarOptions) === 1, 'Avatar recovery accepted running writers.');
+    $avatarOptions['--writers-stopped'] = true;
+    check($tester->execute($avatarOptions) === 0, 'Avatar recovery failed.');
+    check($service->find($new->id) === null && $relations->current(12)?->id === $old->id, 'Avatar abandonment changed the old attachment.');
+    check($relations->current(34)?->id === $other->id, 'Other avatar changed.');
+
+    $cleanup = $relations->detach(12);
+    $repository->requestDeletion($old->id);
+    check($storage->delete(StorageSpace::PRIVATE, $old->storageKey), 'Prepare interrupted avatar deletion.');
+    $avatarOptions['action'] = 'cleanup-avatar';
+    $avatarOptions['id'] = $cleanup;
+    $avatarOptions['--locale'] = 'de';
+    check($tester->execute($avatarOptions) === 1, 'Missing avatar deletion acknowledged without confirmation.');
+    $avatarOptions['--absence-confirmed'] = true;
+    check($tester->execute($avatarOptions) === 0, 'Avatar cleanup resume failed.');
+    check(str_contains($tester->getDisplay(), $translator->trans('documents.cli.success', [], 'documents_recovery_cli', 'en')), 'Avatar EN fallback failed.');
+    check($repository->findDeletion($old->id) === null && $connection->fetchOne('SELECT COUNT(*) FROM symsvel_user_avatar_operations') == 0, 'Avatar intent not cleared.');
+    check($relations->current(34)?->id === $other->id, 'Other account lost its avatar.');
+    check(!file_exists($marker), 'Avatar recovery created persistent marker.');
+
+    echo "Real Documents and Users avatar recovery, Symfony Console, read-only status and FR/EN fallback qualified.\n";
 } finally {
     try {
         if ($connection !== null) {
