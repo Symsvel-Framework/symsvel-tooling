@@ -243,6 +243,31 @@
       "path": "Migration/Version20261130100002.php"
     },
     {
+      "version": "Version20261202072000",
+      "repository": "symsvel-module-mails",
+      "path": "Migration/Version20261202072000.php"
+    },
+    {
+      "version": "Version20261202081500",
+      "repository": "symsvel-module-mails",
+      "path": "Migration/Version20261202081500.php"
+    },
+    {
+      "version": "Version20261202095000",
+      "repository": "symsvel-module-mails",
+      "path": "Migration/Version20261202095000.php"
+    },
+    {
+      "version": "Version20261202104500",
+      "repository": "symsvel-module-mails",
+      "path": "Migration/Version20261202104500.php"
+    },
+    {
+      "version": "Version20261202113000",
+      "repository": "symsvel-module-mails",
+      "path": "Migration/Version20261202113000.php"
+    },
+    {
       "version": "Version20261202120000",
       "repository": "symsvel-module-documents",
       "path": "Migration/Version20261202120000.php"
@@ -251,6 +276,26 @@
       "version": "Version20261202140000",
       "repository": "symsvel-module-documents",
       "path": "Migration/Version20261202140000.php"
+    },
+    {
+      "version": "Version20261202162000",
+      "repository": "symsvel-module-mails",
+      "path": "Migration/Version20261202162000.php"
+    },
+    {
+      "version": "Version20261202182000",
+      "repository": "symsvel-module-mails",
+      "path": "Migration/Version20261202182000.php"
+    },
+    {
+      "version": "Version20261202184000",
+      "repository": "symsvel-module-mails",
+      "path": "Migration/Version20261202184000.php"
+    },
+    {
+      "version": "Version20261203160000",
+      "repository": "symsvel-module-users",
+      "path": "Migration/Version20261203160000.php"
     }
   ]
 }
