@@ -324,7 +324,21 @@ try {
 } finally {
     try {
         if ($connection !== null) {
-            DatabaseFixture::close($connection);
+            try {
+                if ($connection->isTransactionActive()) {
+                    $connection->rollBack();
+                }
+                // Users fixture owns these tables. Drop the restrictive
+                // relation before either of its referenced parent tables.
+                $schema = $connection->createSchemaManager();
+                foreach (['symsvel_user_avatar_operations', 'symsvel_user_avatars', 'symsvel_users'] as $table) {
+                    if ($schema->tablesExist([$table])) {
+                        $schema->dropTable($table);
+                    }
+                }
+            } finally {
+                DatabaseFixture::close($connection);
+            }
         }
     } finally {
         (new Filesystem())->remove($workspace);
