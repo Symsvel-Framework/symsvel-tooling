@@ -153,16 +153,53 @@ final class DocumentStorageProvisionerTest extends TestCase
         }
     }
 
+    public function testRefusesUnsafePosixModeWithoutRepairOrProbeResidue(): void
+    {
+        if ('Windows' === PHP_OS_FAMILY) {
+            self::markTestSkipped('POSIX mode check; NTFS qualification is separate.');
+        }
+        $provisioner = new DocumentStorageProvisioner();
+        $root = $provisioner->provision($this->workspace.'/backend')['root'];
+        file_put_contents($root.'/private/keep.txt', 'keep');
+        foreach (['public' => 0775, 'private' => 0750, 'system' => 0702] as $space => $mode) {
+            $directory = $root.'/'.$space;
+            $original = fileperms($directory) & 0777;
+            chmod($directory, $mode);
+            clearstatcache(true, $directory);
+            try {
+                foreach ([
+                    fn () => $provisioner->prepareEnvironment($this->workspace.'/backend', '', false),
+                    fn () => $provisioner->qualifyExisting($this->workspace.'/backend', $root),
+                ] as $qualify) {
+                    try {
+                        $qualify();
+                        self::fail('Unsafe permission mask accepted.');
+                    } catch (\RuntimeException $error) {
+                        self::assertSame('documents.provision.unsafe_permissions', $error->getMessage());
+                    }
+                    clearstatcache(true, $directory);
+                    self::assertSame($mode, fileperms($directory) & 0777);
+                    self::assertSame(['.', '..', 'private', 'public', 'system'], scandir($root));
+                    self::assertSame('keep', file_get_contents($root.'/private/keep.txt'));
+                }
+            } finally {
+                chmod($directory, $original);
+            }
+        }
+    }
+
     public function testSetupErrorCataloguesHaveExactKeyParity(): void
     {
         $directory = dirname(__DIR__, 2).'/translations';
         $expected = [
             'documents.provision.create_failed',
+            'documents.provision.identity_mismatch',
             'documents.provision.invalid_backend',
             'documents.provision.invalid_public_url',
             'documents.provision.probe_cleanup_failed',
             'documents.provision.probe_failed',
             'documents.provision.unsafe_path',
+            'documents.provision.unsafe_permissions',
         ];
         foreach (['en', 'fr'] as $locale) {
             $source = (string) file_get_contents($directory.'/documents_provision.'.$locale.'.yaml');

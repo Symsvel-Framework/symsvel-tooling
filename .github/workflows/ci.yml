@@ -115,6 +115,14 @@ jobs:
           mysql --host=127.0.0.1 --port=3307 --protocol=tcp --user=root --password="$SYMSVEL_CI_POSTGRES_PASSWORD" --execute='SELECT 1' symsvel_rollback_ci
           vendor/bin/phpunit --display-warnings --display-skipped --fail-on-warning
 
+      - name: Qualify single document writer with distinct Linux accounts
+        run: |
+          if ! command -v setfacl >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y acl
+          fi
+          bash tests/Fixtures/check-document-storage-owner.sh
+
       - name: Checkout qualified optional Documents module
         uses: actions/checkout@v5
         with:

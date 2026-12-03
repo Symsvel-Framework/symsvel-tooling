@@ -141,7 +141,11 @@ final class DocumentStorageProvisioner
         $cleanupFailed = false;
         try {
             $bytes = random_bytes(32);
-            if (!@chmod($staging, 0600) || strlen($bytes) !== @fwrite($stream, $bytes)
+            if (!@chmod($staging, 0600)) {
+                throw new \RuntimeException('documents.provision.probe_failed');
+            }
+            $this->assertWriterIdentity($root, $stream);
+            if (strlen($bytes) !== @fwrite($stream, $bytes)
                 || !@fflush($stream) || !@fsync($stream)) {
                 throw new \RuntimeException('documents.provision.probe_failed');
             }
@@ -184,6 +188,53 @@ final class DocumentStorageProvisioner
             }
             if ($cleanupFailed) {
                 throw new \RuntimeException('documents.provision.probe_cleanup_failed');
+            }
+        }
+    }
+
+    /**
+     * POSIX: verify ownership with the actual newly created inode, rather
+     * than getmyuid() (which identifies the PHP script owner). No ACL grant
+     * or recursive permission repair is performed. NTFS owner/ACL semantics
+     * are different and require separate deployment qualification.
+     *
+     * @param resource $probe
+     */
+    private function assertWriterIdentity(string $root, mixed $probe): void
+    {
+        if ('Windows' === PHP_OS_FAMILY) {
+            return;
+        }
+
+        $identity = fstat($probe);
+        if (false === $identity || !isset($identity['uid'])) {
+            throw new \RuntimeException('documents.provision.identity_mismatch');
+        }
+        // On systems providing POSIX, also reject unusual filesystem UID
+        // mappings inconsistent with the effective PHP process identity.
+        if (function_exists('posix_geteuid') && $identity['uid'] !== posix_geteuid()) {
+            throw new \RuntimeException('documents.provision.identity_mismatch');
+        }
+
+        $allowed = [
+            $root => 0711,
+            $root.DIRECTORY_SEPARATOR.'public' => 0755,
+            $root.DIRECTORY_SEPARATOR.'private' => 0700,
+            $root.DIRECTORY_SEPARATOR.'system' => 0700,
+        ];
+        foreach ($allowed as $path => $maximumMode) {
+            clearstatcache(true, $path);
+            $node = @lstat($path);
+            if (false === $node || 0040000 !== ($node['mode'] & 0170000)) {
+                throw new \RuntimeException('documents.provision.unsafe_path');
+            }
+            if ($node['uid'] !== $identity['uid']) {
+                throw new \RuntimeException('documents.provision.identity_mismatch');
+            }
+            // In particular, Linux named ACL write grants raise the group
+            // mask. Do not silently accept them for this single-owner model.
+            if (0 !== (($node['mode'] & 0777) & ~$maximumMode)) {
+                throw new \RuntimeException('documents.provision.unsafe_permissions');
             }
         }
     }
