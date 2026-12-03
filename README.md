@@ -181,3 +181,7 @@ EN: the production verification command `symsvel:production:verify --revision=<S
 FR : l'adaptateur interne CLI `bin/symsvel-production-deliver.php` conserve le verrou natif durant la mutation du transport Git et la vérification fixe du kernel/BDD dans un nouveau processus PHP. Il ne dépend pas de Composer pendant la mutation ; voir docs/ci.md pour les responsabilités du transport et les qualifications encore requises.
 
 EN: internal CLI adapter `bin/symsvel-production-deliver.php` holds native maintenance throughout Git transport mutation and fixed kernel/database verification in a fresh PHP process. No Composer autoload during mutation; see docs/ci.md for transport responsibilities and remaining qualification.
+
+## Provisionnement du stockage documentaire / Document storage provisioning
+
+Le contrat interne et les limites de la première brique sont documentés dans [Document storage provisioning](docs/document-storage-provisioning.md). / The internal contract and initial limitations are documented in [Document storage provisioning](docs/document-storage-provisioning.md).

@@ -1,0 +1,8 @@
+documents.provision.invalid_backend: 'Invalid backend directory for document storage.'
+documents.provision.unsafe_path: 'Unsafe document storage path.'
+documents.provision.create_failed: 'Unable to create the document storage directory.'
+documents.provision.invalid_public_url: 'Invalid public storage URL. Use HTTPS in production, or leave this field empty.'
+documents.provision.probe_failed: 'The current account cannot safely write and publish documents on this storage volume.'
+documents.provision.probe_cleanup_failed: 'Document storage verification could not remove its temporary probe files.'
+documents.provision.identity_mismatch: 'Use the same account that owns document storage for Setup and document operations.'
+documents.provision.unsafe_permissions: 'Document storage permissions exceed the permitted single-writer access. Review the existing permissions without exposing protected files.'

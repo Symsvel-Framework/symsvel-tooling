@@ -1,0 +1,8 @@
+documents.provision.invalid_backend: 'Répertoire backend invalide pour le stockage documentaire.'
+documents.provision.unsafe_path: 'Chemin de stockage documentaire non sécurisé.'
+documents.provision.create_failed: 'Impossible de créer le répertoire de stockage documentaire.'
+documents.provision.invalid_public_url: 'URL publique de stockage invalide. Utilisez HTTPS en production ou laissez ce champ vide.'
+documents.provision.probe_failed: 'Le compte actuel ne peut pas écrire et publier les documents en toute sécurité sur ce volume.'
+documents.provision.probe_cleanup_failed: 'La vérification du stockage documentaire n’a pas pu retirer ses fichiers de contrôle temporaires.'
+documents.provision.identity_mismatch: 'Utilisez le compte propriétaire du stockage documentaire pour le Setup et les opérations documentaires.'
+documents.provision.unsafe_permissions: 'Les permissions du stockage documentaire dépassent les droits autorisés pour un écrivain unique. Vérifiez les permissions existantes sans exposer les fichiers protégés.'

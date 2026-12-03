@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SymSvel\Tooling;
 
+use SymSvel\Module\Documents\DocumentsBundle;
+use SymSvel\Tooling\Command\SymSvelDocumentRecoveryCommand;
+use SymSvel\Tooling\Command\SymSvelDocumentRecoveryStatusCommand;
 use SymSvel\Tooling\Command\SymSvelInstallCommand;
 use SymSvel\Tooling\Command\SymSvelSetupFinalizeCommand;
 use SymSvel\Tooling\Command\SymSvelSetupDatabaseCommand;
@@ -56,8 +59,29 @@ use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 
 final class SymSvelToolingBundle extends AbstractBundle
 {
+    public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
+    {
+        if (class_exists(DocumentsBundle::class)) {
+            $container->extension('framework', ['translator' => ['paths' => [dirname(__DIR__).'/translations']]]);
+        }
+    }
+
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
+        // Keep recovery optional; projects without Documents do not need its
+        // services, storage environment variable or translation catalogues.
+        if (class_exists(DocumentsBundle::class)) {
+            if (!$builder->hasParameter('env(STORAGE_ROOT)')) {
+                $builder->setParameter('env(STORAGE_ROOT)', '');
+            }
+            $container->services()
+                ->set(SymSvelDocumentRecoveryCommand::class)
+                ->autowire()
+                ->autoconfigure()
+                ->set(SymSvelDocumentRecoveryStatusCommand::class)
+                ->autowire()
+                ->autoconfigure();
+        }
         $container->services()
             ->set(ComposerDocumentationAssembler::class)
             ->autowire()
