@@ -241,6 +241,16 @@
       "version": "Version20261130100002",
       "repository": "symsvel-module-facebook-login",
       "path": "Migration/Version20261130100002.php"
+    },
+    {
+      "version": "Version20261202120000",
+      "repository": "symsvel-module-documents",
+      "path": "Migration/Version20261202120000.php"
+    },
+    {
+      "version": "Version20261202140000",
+      "repository": "symsvel-module-documents",
+      "path": "Migration/Version20261202140000.php"
     }
   ]
 }
