@@ -52,6 +52,31 @@ final class ModuleSchemaScopeTest extends TestCase
         (new ModuleSchemaScope())->restrict(new FakeSchema([]), new FakeSchema([]), ['manifest' => []]);
     }
 
+    public function testManualTablesNeverBecomeOrmDropsOrCreates(): void
+    {
+        $database = new FakeSchema(['users', 'avatars', 'operations', 'removed_orm']);
+        $desired = new FakeSchema(['users']);
+        $result = (new ModuleSchemaScope())->restrict($database, $desired, [
+            'manifest' => [
+                'tables' => ['users', 'avatars', 'operations', 'missing_manual', 'removed_orm'],
+                'manualTables' => ['avatars', 'operations', 'missing_manual'],
+            ],
+        ]);
+        self::assertSame(['removed_orm', 'users'], $result['before']->names());
+        self::assertSame(['users'], $result['after']->names());
+        self::assertSame(['removed_orm', 'users'], $result['tables']);
+        self::assertSame(['avatars', 'operations', 'removed_orm', 'users'], $database->names());
+    }
+
+    public function testRefusesMappingAManualTableInOrm(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('Manual table also mapped by ORM: avatars');
+        (new ModuleSchemaScope())->restrict(new FakeSchema(['users', 'avatars']), new FakeSchema(['avatars']), [
+            'manifest' => ['tables' => ['users', 'avatars'], 'manualTables' => ['avatars']],
+        ]);
+    }
+
     public function testMissingOrmTableRemainsInScopeForDrop(): void
     {
         $result = (new ModuleSchemaScope())->restrict(

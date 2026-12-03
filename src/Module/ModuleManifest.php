@@ -52,6 +52,32 @@ final class ModuleManifest
             }
         }
 
+        if (array_key_exists('manualTables', $data)) {
+            self::manualTables($data);
+        }
+
         return $data;
+    }
+
+    /** @return list<string> Tables owned by the module but managed through explicit migrations. */
+    public static function manualTables(array $manifest): array
+    {
+        if (!array_key_exists('manualTables', $manifest)) {
+            return [];
+        }
+        $tables = $manifest['tables'] ?? null;
+        $manual = $manifest['manualTables'];
+        if (!is_array($tables) || !array_is_list($tables) || !is_array($manual) || !array_is_list($manual)) {
+            throw new \InvalidArgumentException('Invalid manual table list.');
+        }
+        $seen = [];
+        foreach ($manual as $table) {
+            if (!is_string($table) || !in_array($table, $tables, true) || isset($seen[$table])) {
+                throw new \InvalidArgumentException('Invalid, duplicate or unowned manual table.');
+            }
+            $seen[$table] = true;
+        }
+
+        return $manual;
     }
 }

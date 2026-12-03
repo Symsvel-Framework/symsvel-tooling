@@ -154,3 +154,10 @@ sont requis avant d'en déclarer la validation opérationnelle.
 Les erreurs de validation des manifestes, découverte des modules, résolution des dépendances et bundles, publication de l’inventaire et de la carte des bundles sont émises en anglais. Le contrat des modules, les contraintes Composer, les chemins et les protections d’écriture ne changent pas. Les dictionnaires d’interface ne sont pas modifiés.
 
 La synchronisation Svelte, son registre de propriété et la synchronisation des routes Composer émettent également leurs exceptions techniques en anglais. Le contenu des dictionnaires et routes générés, les empreintes, la compatibilité des anciens registres et les protections des fichiers locaux restent identiques.
+
+
+## Tables DBAL à migrations explicites / Explicit-migration DBAL tables
+
+FR : `tables` conserve l'inventaire exhaustif des tables possédées. Le champ optionnel `manualTables` est une liste unique de noms appartenant à `tables` ; il identifie les tables gérées exclusivement par les migrations Schema versionnées du module, sans entité ORM. Ces tables ne participent pas au diff ORM de `symsvel:module:migrate` ; une déclaration simultanément mappée par ORM est refusée. L'absence du champ conserve la sémantique historique. La propriété, les dépendances FK, la sauvegarde et le retrait gardent l'inventaire complet. Ne pas retirer une table de cette liste pour provoquer une suppression : écrire une migration explicite et respecter l'ADR 0008. Les modules uniquement DBAL n'ont pas besoin de générer un diff ORM.
+
+EN: `tables` remains the complete ownership inventory. Optional `manualTables` is a unique subset of `tables` identifying tables maintained exclusively through the module's versioned Schema migrations, without ORM entities. They are excluded from ORM generation by `symsvel:module:migrate`; simultaneous ORM mapping is rejected. Omitting the field preserves historical behavior. Ownership, FK dependencies, backup and removal still use the full inventory. Do not remove a table from the subset to trigger a drop: write an explicit migration under ADR 0008. DBAL-only modules do not need ORM diff generation.

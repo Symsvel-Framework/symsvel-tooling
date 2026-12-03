@@ -39,6 +39,12 @@ final class ModuleSchemaComparator
 
         $diff = $schemaManager->createComparator()->compareSchemas($scoped['before'], $scoped['after']);
         $changed = $this->diffGuard->hasChanges($diff);
+        // A manual table is outside the generated diff, even when it has
+        // the same owner. Preserve the existing conservative FK protection
+        // whenever an ORM change could affect its referenced table.
+        if ($changed && ModuleManifest::manualTables($modules[$slug]['manifest']) !== []) {
+            $this->assertNoExternalIncomingForeignKeys($databaseSchema, $scoped['tables']);
+        }
 
         return [
             'diff' => $diff,
