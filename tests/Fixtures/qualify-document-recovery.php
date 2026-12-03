@@ -24,7 +24,10 @@ use SymSvel\Module\Documents\Storage\StorageSpace;
 use SymSvel\Module\Documents\Storage\StorageUrlResolver;
 use SymSvel\Module\Documents\Tests\Integration\DatabaseFixture;
 use SymSvel\Module\Documents\UploadPolicy;
+use SymSvel\Tooling\Command\SymSvelDocumentRecoveryCommand;
 use SymSvel\Tooling\Installation\DocumentRecoveryRunner;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Yaml\Yaml;
 use SymSvel\Tooling\Installation\DocumentStorageProvisioner;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Translation\Loader\YamlFileLoader;
@@ -133,7 +136,55 @@ try {
     $french = $translator->trans($key, [], null, 'fr');
     check($english !== $key && $french !== $key && $english !== $french, 'Missing native translations.');
     check($translator->trans($key) === $english, 'English fallback failed.');
-    echo "Real Documents recovery runner and FR/EN fallback qualified.\n";
+    $catalogues = [];
+    foreach (['en', 'fr'] as $locale) {
+        foreach (['documents_recovery', 'documents_recovery_cli', 'documents_provision'] as $domain) {
+            $path = dirname(__DIR__, 2).'/translations/'.$domain.'.'.$locale.'.yaml';
+            $translator->addResource('yaml', $path, $locale, $domain);
+            $catalogues[$domain][$locale] = Yaml::parseFile($path);
+        }
+        $translator->addResource('yaml', $module.'/back/src/translations/documents.'.$locale.'.yaml', $locale, 'documents');
+    }
+    foreach ($catalogues as $domain => $languages) {
+        check(array_keys($languages['en']) === array_keys($languages['fr']), 'Missing FR/EN CLI keys for '.$domain);
+        foreach ($languages['en'] as $key => $message) {
+            check(trim($message) !== '' && trim($languages['fr'][$key]) !== '', 'Empty CLI translation.');
+            check($translator->trans($key, [], $domain, 'en') === $message, 'Native EN lookup failed.');
+            check($translator->trans($key, [], $domain, 'fr') === $languages['fr'][$key], 'Native FR lookup failed.');
+        }
+    }
+
+    // Exercise the real Symfony Console command with actual DB and storage.
+    $next = $create();
+    $connection->update('symsvel_documents', ['state' => 'pending'], ['id' => $next->id]);
+    $command = new SymSvelDocumentRecoveryCommand($backend, $root, $connection, $translator, 'fr');
+    check($command->getDescription() === $translator->trans('documents.cli.description', [], 'documents_recovery_cli', 'fr'), 'French command help not translated.');
+    $tester = new CommandTester($command);
+    $options = [
+        'action' => 'recover-creation',
+        'id' => $next->id,
+        '--writers-stopped' => true,
+        '--volume-confirmed' => true,
+        '--locale' => 'fr',
+    ];
+    check($tester->execute($options) === 1, 'Unconfirmed HTTP baseline permitted mutation.');
+    check(str_contains($tester->getDisplay(), $translator->trans('documents.cli.http_gate_required', [], 'documents_recovery_cli', 'fr')), 'Missing French baseline diagnostic.');
+    check($repository->findPending($next->id) !== null, 'Refusal changed pending metadata.');
+    $options['--http-gate-confirmed'] = true;
+    $options['--writers-stopped'] = false;
+    check($tester->execute($options) === 1, 'Unconfirmed writers permitted mutation.');
+    check(str_contains($tester->getDisplay(), $french = $translator->trans('documents.recovery.writers_not_confirmed', [], 'documents_recovery', 'fr')), 'Missing French writer diagnostic.');
+    $options['--writers-stopped'] = true;
+    $options['--locale'] = 'de';
+    check($tester->execute($options) === 0, 'Confirmed recovery command failed.');
+    check(str_contains($tester->getDisplay(), $translator->trans('documents.cli.success', [], 'documents_recovery_cli', 'en')), 'Command English fallback failed.');
+    check($service->find($next->id) !== null && $recovery->pendingIds() === [], 'CLI did not recover document.');
+
+    // Repeating an already completed action is a translated refusal.
+    check($tester->execute($options) === 1, 'Repeated recovery was silently accepted.');
+    check(str_contains($tester->getDisplay(), $translator->trans('documents.lifecycle.recovery_conflict', [], 'documents', 'en')), 'Native lifecycle diagnostic missing.');
+    check(!file_exists($marker), 'CLI created persistent maintenance marker.');
+    echo "Real Documents recovery runner, Symfony Console and FR/EN fallback qualified.\n";
 } finally {
     try {
         if ($connection !== null) {
