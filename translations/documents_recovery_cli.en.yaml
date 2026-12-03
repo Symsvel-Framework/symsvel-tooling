@@ -1,7 +1,7 @@
 documents.cli.description: 'Recover one interrupted document operation under native maintenance locks.'
 documents.cli.action: 'Exact action: recover-creation, discard-missing-creation, resume-deletion or acknowledge-missing-deletion.'
 documents.cli.id: 'Exact identifier of the interrupted document operation.'
-documents.cli.writers_stopped: 'Confirm all writers outside HTTP are stopped.'
+documents.cli.writers_stopped: 'Confirm all writers outside HTTP are stopped, delivery dispatch is suspended and no delivery is running.'
 documents.cli.volume_confirmed: 'Confirm the correct persistent volume and its accessibility.'
 documents.cli.http_gate_confirmed: 'Confirm the deployed native HTTP request gate has been qualified.'
 documents.cli.absence_confirmed: 'Confirm independent verification that the final file is absent.'

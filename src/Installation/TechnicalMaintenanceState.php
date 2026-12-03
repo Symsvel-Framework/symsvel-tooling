@@ -77,7 +77,8 @@ final class TechnicalMaintenanceState
 
     /**
      * Internal, synchronous offline operation, independent of Git delivery.
-     * The caller must stop/coordinate non-HTTP writers and verify the volume.
+     * The caller must stop/coordinate non-HTTP writers, suspend delivery
+     * dispatch and verify that no delivery is running, and verify the volume.
      * Never borrow, create or release a persistent deployment marker.
      *
      * @internal
@@ -92,15 +93,24 @@ final class TechnicalMaintenanceState
             throw new \InvalidArgumentException('documents.recovery.invalid_timeout');
         }
 
-        // Hold the existing transition lock across the entire operation.
-        // No delivery can publish its marker or begin mutation in this scope.
+        // Hold the native transition lock across the operation. Delivery
+        // mutation cannot enter this scope, but transport preflight happens
+        // before this lock; dispatch must be suspended by the operator.
         $this->withLock($workspace, function (string $directory) use ($operation, $timeoutSeconds): void {
             $marker = $directory.'/maintenance.json';
             clearstatcache(true, $marker);
             if (is_link($marker) || file_exists($marker)) {
                 throw new \DomainException('documents.recovery.delivery_active');
             }
-            $pending = dirname($directory).'/backend/.git/symsvel-deploy.pending';
+            $git = dirname($directory).'/backend/.git';
+            clearstatcache(true, $git);
+            // Do not infer absence of a pending release from an inaccessible
+            // Git directory. Only traversal is needed on POSIX.
+            if (is_link($git) || (file_exists($git) && (!is_dir($git)
+                || ('Windows' !== PHP_OS_FAMILY && !is_executable($git))))) {
+                throw new \RuntimeException('documents.recovery.delivery_state_unavailable');
+            }
+            $pending = $git.'/symsvel-deploy.pending';
             clearstatcache(true, $pending);
             if (is_link($pending) || file_exists($pending)) {
                 throw new \DomainException('documents.recovery.delivery_active');
@@ -109,7 +119,7 @@ final class TechnicalMaintenanceState
             // The installed Back denies shared-lock acquisition while this
             // exclusive lock is held, even without a deployment marker.
             $this->withDrainedRequests($directory, $timeoutSeconds, $operation, false);
-        });
+        }, true);
     }
 
     /** @param callable():void $operation */
@@ -203,7 +213,7 @@ final class TechnicalMaintenanceState
     }
 
     /** @param callable(string):void $operation */
-    private function withLock(string $workspace, callable $operation): void
+    private function withLock(string $workspace, callable $operation, bool $offline = false): void
     {
         $root = realpath($workspace);
         if ($root === false || (new SetupState())->read($root) !== SetupState::COMPLETED) {
@@ -211,18 +221,28 @@ final class TechnicalMaintenanceState
         }
         $directory = $root.'/.symsvel';
         $path = $directory.'/maintenance-state.lock';
-        if (!is_dir($directory) || is_link($directory) || !is_readable($directory) || !is_writable($directory)
+        if (!is_dir($directory) || is_link($directory) || !is_readable($directory)
+            || (!$offline && !is_writable($directory))
             || is_link($path) || (file_exists($path) && !is_file($path))) {
-            throw new \RuntimeException('Unsafe or inaccessible maintenance directory.');
+            throw new \RuntimeException($offline ? 'documents.recovery.transition_lock_unsafe' : 'Unsafe or inaccessible maintenance directory.');
         }
-        // Keep the lock inode stable across transitions; never unlink it.
-        $lock = fopen($path, 'c+b');
+        // Existing native locks contain no data. Both identities may acquire
+        // the same inode read-only; only delivery needs to publish a marker.
+        // On a fresh project create exclusively if already authorized.
+        // Never chmod, truncate or unlink an existing lock.
+        $lock = @fopen($path, 'rb');
+        if ($lock === false && !file_exists($path) && !is_link($path) && is_writable($directory)) {
+            $lock = @fopen($path, 'x+b');
+            if ($lock === false && is_file($path) && !is_link($path)) {
+                $lock = @fopen($path, 'rb');
+            }
+        }
         if ($lock === false) {
-            throw new \RuntimeException('Unable to open maintenance state lock.');
+            throw new \RuntimeException($offline ? 'documents.recovery.transition_lock_unreadable' : 'Unable to open maintenance state lock.');
         }
         try {
             if (!flock($lock, LOCK_EX | LOCK_NB)) {
-                throw new \RuntimeException('Another maintenance state transition is running.');
+                throw new \RuntimeException($offline ? 'documents.recovery.transition_busy' : 'Another maintenance state transition is running.');
             }
             $operation($directory);
         } finally {

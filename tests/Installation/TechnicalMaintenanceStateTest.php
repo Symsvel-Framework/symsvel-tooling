@@ -227,12 +227,16 @@ final class TechnicalMaintenanceStateTest extends TestCase
             'documents.recovery.absence_not_confirmed',
             'documents.recovery.baseline_unavailable',
             'documents.recovery.delivery_active',
+            'documents.recovery.delivery_state_unavailable',
             'documents.recovery.invalid_action',
             'documents.recovery.invalid_timeout',
             'documents.recovery.module_unavailable',
             'documents.recovery.request_drain_timeout',
             'documents.recovery.request_lock_unreadable',
             'documents.recovery.request_lock_unsafe',
+            'documents.recovery.transition_busy',
+            'documents.recovery.transition_lock_unreadable',
+            'documents.recovery.transition_lock_unsafe',
             'documents.recovery.volume_not_confirmed',
             'documents.recovery.volume_unavailable',
             'documents.recovery.writers_not_confirmed',
@@ -360,6 +364,28 @@ final class TechnicalMaintenanceStateTest extends TestCase
         }
         self::assertFileDoesNotExist($this->marker);
         self::assertFileDoesNotExist($this->directory.'/maintenance-requests.lock');
+    }
+
+    public function testOfflineOperationRefusesPendingDeliveryBeforeCallingOperation(): void
+    {
+        $git = $this->root.'/backend/.git';
+        mkdir($git, 0700, true);
+        $pending = $git.'/symsvel-deploy.pending';
+        file_put_contents($pending, self::REVISION."\n");
+        try {
+            (new TechnicalMaintenanceState())->withQuiescedRequests($this->root, true, static function (): void {
+                self::fail('Pending delivery must prevent recovery.');
+            }, 0);
+            self::fail('Expected pending delivery refusal.');
+        } catch (\DomainException $error) {
+            self::assertSame('documents.recovery.delivery_active', $error->getMessage());
+            self::assertSame(self::REVISION."\n", file_get_contents($pending));
+            self::assertFileDoesNotExist($this->marker);
+        } finally {
+            unlink($pending);
+            rmdir($git);
+            rmdir(dirname($git));
+        }
     }
 
     public function testInvalidRevisionCannotCreateMarker(): void

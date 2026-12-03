@@ -123,6 +123,9 @@ jobs:
           fi
           bash tests/Fixtures/check-document-storage-owner.sh
 
+      - name: Qualify recovery locks with distinct Linux identities
+        run: bash tests/Fixtures/check-document-recovery-locks.sh
+
       - name: Checkout qualified optional Documents module
         uses: actions/checkout@v5
         with:

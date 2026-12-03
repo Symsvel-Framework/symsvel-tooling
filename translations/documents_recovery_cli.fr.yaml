@@ -1,7 +1,7 @@
 documents.cli.description: 'Récupérer une opération documentaire interrompue sous les verrous natifs de maintenance.'
 documents.cli.action: 'Action exacte : recover-creation, discard-missing-creation, resume-deletion ou acknowledge-missing-deletion.'
 documents.cli.id: 'Identifiant exact de l’opération documentaire interrompue.'
-documents.cli.writers_stopped: 'Confirmer l’arrêt de tous les écrivains hors HTTP.'
+documents.cli.writers_stopped: 'Confirmer l’arrêt des écrivains hors HTTP, la suspension des déclenchements CD et l’absence de livraison en cours.'
 documents.cli.volume_confirmed: 'Confirmer le bon volume persistant et son accessibilité.'
 documents.cli.http_gate_confirmed: 'Confirmer la qualification du verrou HTTP natif réellement déployé.'
 documents.cli.absence_confirmed: 'Confirmer la vérification indépendante de l’absence du fichier final.'
