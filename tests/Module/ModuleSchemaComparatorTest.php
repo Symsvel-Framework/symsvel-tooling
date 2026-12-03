@@ -109,7 +109,8 @@ final class ModuleSchemaComparatorTest extends TestCase
             self::assertSame(['users'], $result['tables']);
             self::assertSame([], $result['diff']->getDroppedTables());
 
-            $desired->getTable('users')->addColumn('display_name', 'string', ['length' => 80]);
+            // Exercise the incoming FK guard with an otherwise supported ORM change.
+            $desired->getTable('users')->addColumn('display_name', 'string', ['length' => 80, 'notnull' => false]);
             try {
                 (new ModuleSchemaComparator())->compare($connection, $desired, $modules, 'users');
                 self::fail('Incoming manual-table FK was ignored.');
