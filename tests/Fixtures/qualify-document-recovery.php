@@ -25,6 +25,7 @@ use SymSvel\Module\Documents\Storage\StorageUrlResolver;
 use SymSvel\Module\Documents\Tests\Integration\DatabaseFixture;
 use SymSvel\Module\Documents\UploadPolicy;
 use SymSvel\Tooling\Command\SymSvelDocumentRecoveryCommand;
+use SymSvel\Tooling\Command\SymSvelDocumentRecoveryStatusCommand;
 use SymSvel\Tooling\Installation\DocumentRecoveryRunner;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Yaml\Yaml;
@@ -184,7 +185,65 @@ try {
     check($tester->execute($options) === 1, 'Repeated recovery was silently accepted.');
     check(str_contains($tester->getDisplay(), $translator->trans('documents.lifecycle.recovery_conflict', [], 'documents', 'en')), 'Native lifecycle diagnostic missing.');
     check(!file_exists($marker), 'CLI created persistent maintenance marker.');
-    echo "Real Documents recovery runner, Symfony Console and FR/EN fallback qualified.\n";
+    // Read-only command: test pagination, actual byte status, missing volume,
+    // refusal of ambiguous queries and unchanged metadata/files.
+    $first = $create();
+    $second = $create();
+    $missing = $create();
+    $wrong = $create();
+    foreach ([$first, $second, $missing, $wrong] as $entry) {
+        $connection->update('symsvel_documents', ['state' => 'pending'], ['id' => $entry->id]);
+    }
+    check($storage->delete(StorageSpace::PRIVATE, $missing->storageKey), 'Missing fixture preparation failed.');
+    file_put_contents($root.'/private/'.$wrong->storageKey, 'Different text.');
+    $removed = $create();
+    $repository->requestDeletion($removed->id);
+    $expectedIds = [$first->id, $second->id, $missing->id, $wrong->id];
+    sort($expectedIds);
+    $snapshot = static fn () => [
+        $connection->fetchAllAssociative('SELECT * FROM symsvel_documents ORDER BY id'),
+        $connection->fetchAllAssociative('SELECT * FROM symsvel_document_deletions ORDER BY id'),
+    ];
+    $before = $snapshot();
+    $manifest = static function () use ($root): array {
+        $entries = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+        foreach ($iterator as $entry) {
+            $entries[$entry->getPathname()] = [$entry->getPerms(), $entry->isFile() ? hash_file('sha256', $entry->getPathname()) : null];
+        }
+        ksort($entries);
+        return $entries;
+    };
+    $filesBefore = $manifest();
+
+    $status = new CommandTester(new SymSvelDocumentRecoveryStatusCommand($backend, $root, $connection, $translator, 'fr'));
+    $args = ['kind' => 'creation', '--limit' => '1', '--locale' => 'fr'];
+    check($status->execute($args) === 0, 'First status page failed.');
+    check(str_contains($status->getDisplay(), $expectedIds[0]) && !str_contains($status->getDisplay(), $expectedIds[1]), 'Status first page incorrect.');
+    check(str_contains($status->getDisplay(), '--after='.$expectedIds[0]), 'Missing status cursor.');
+    $args['--after'] = $expectedIds[0];
+    check($status->execute($args) === 0 && str_contains($status->getDisplay(), $expectedIds[1]) && !str_contains($status->getDisplay(), $expectedIds[0]), 'Exclusive cursor failed.');
+
+    foreach ([
+        ['creation', $first->id, 'verified'],
+        ['creation', $missing->id, 'not_visible'],
+        ['creation', $wrong->id, 'mismatch'],
+        ['creation', $keep->id, 'not_found'],
+        ['deletion', $removed->id, 'present'],
+    ] as [$kind, $id, $state]) {
+        check($status->execute(['kind' => $kind, 'id' => $id, '--locale' => 'fr']) === 0, 'Status inspection failed.');
+        check(str_contains($status->getDisplay(), $translator->trans('documents.cli.status_'.$state, [], 'documents_recovery_cli', 'fr')), 'Unexpected inspection status.');
+    }
+    check($status->execute(['kind' => 'creation', 'id' => $first->id, '--after' => $first->id]) === 1, 'Mixed listing and inspection accepted.');
+    check($status->execute(['kind' => 'creation', '--limit' => '1001']) === 1, 'Unbounded page accepted.');
+    $unmounted = new CommandTester(new SymSvelDocumentRecoveryStatusCommand($backend, $workspace.'/unmounted', $connection, $translator, 'en'));
+    check($unmounted->execute(['kind' => 'deletion', '--locale' => 'de']) === 0 && str_contains($unmounted->getDisplay(), $removed->id), 'Metadata-only listing needs unavailable storage.');
+    check($unmounted->execute(['kind' => 'deletion', 'id' => $removed->id, '--locale' => 'de']) === 1, 'Unavailable volume treated as missing file.');
+    check(str_contains($unmounted->getDisplay(), $translator->trans('documents.recovery.volume_unavailable', [], 'documents_recovery', 'en')), 'Missing volume diagnostic or fallback.');
+    check(!file_exists($workspace.'/unmounted'), 'Inspection provisioned storage.');
+    check($snapshot() === $before && $manifest() === $filesBefore, 'Read-only inspection modified state.');
+    check(!file_exists($marker), 'Read-only inspection created maintenance marker.');
+    echo "Real Documents recovery runner, Symfony Console, read-only status and FR/EN fallback qualified.\n";
 } finally {
     try {
         if ($connection !== null) {

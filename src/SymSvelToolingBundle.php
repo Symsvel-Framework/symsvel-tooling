@@ -6,6 +6,7 @@ namespace SymSvel\Tooling;
 
 use SymSvel\Module\Documents\DocumentsBundle;
 use SymSvel\Tooling\Command\SymSvelDocumentRecoveryCommand;
+use SymSvel\Tooling\Command\SymSvelDocumentRecoveryStatusCommand;
 use SymSvel\Tooling\Command\SymSvelInstallCommand;
 use SymSvel\Tooling\Command\SymSvelSetupFinalizeCommand;
 use SymSvel\Tooling\Command\SymSvelSetupDatabaseCommand;
@@ -75,6 +76,9 @@ final class SymSvelToolingBundle extends AbstractBundle
             }
             $container->services()
                 ->set(SymSvelDocumentRecoveryCommand::class)
+                ->autowire()
+                ->autoconfigure()
+                ->set(SymSvelDocumentRecoveryStatusCommand::class)
                 ->autowire()
                 ->autoconfigure();
         }

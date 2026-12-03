@@ -95,6 +95,15 @@ final class DocumentStorageProvisioner
      */
     public function qualifyExisting(string $backend, string $configuredRoot): string
     {
+        $root = $this->existingRoot($backend, $configuredRoot, true);
+        $this->qualifyVolume($root);
+
+        return $root;
+    }
+
+    /** Resolve the existing volume without provisioning or writing a probe. */
+    public function existingRoot(string $backend, string $configuredRoot, bool $requireWritable = false): string
+    {
         $canonical = realpath($backend);
         if (false === $canonical || is_link($backend) || !is_dir($canonical) || 'backend' !== basename($canonical)) {
             throw new \RuntimeException('documents.provision.invalid_backend');
@@ -106,12 +115,10 @@ final class DocumentStorageProvisioner
         }
         foreach ([$root, $root.DIRECTORY_SEPARATOR.'public', $root.DIRECTORY_SEPARATOR.'private', $root.DIRECTORY_SEPARATOR.'system'] as $directory) {
             clearstatcache(true, $directory);
-            if (is_link($directory) || !is_dir($directory) || !is_readable($directory) || !is_writable($directory)) {
+            if (is_link($directory) || !is_dir($directory) || !is_readable($directory) || ($requireWritable && !is_writable($directory))) {
                 throw new \RuntimeException('documents.recovery.volume_unavailable');
             }
         }
-        $this->qualifyVolume($root);
-
         return $root;
     }
 
