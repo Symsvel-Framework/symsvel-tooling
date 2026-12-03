@@ -90,6 +90,32 @@ final class DocumentStorageProvisioner
     }
 
     /**
+     * Recovery must never create missing storage directories. Qualify only the
+     * existing native volume, after the operator has confirmed its identity.
+     */
+    public function qualifyExisting(string $backend, string $configuredRoot): string
+    {
+        $canonical = realpath($backend);
+        if (false === $canonical || is_link($backend) || !is_dir($canonical) || 'backend' !== basename($canonical)) {
+            throw new \RuntimeException('documents.provision.invalid_backend');
+        }
+        $root = dirname($canonical).DIRECTORY_SEPARATOR.'storage';
+        clearstatcache(true, $root);
+        if ('' === $configuredRoot || is_link($configuredRoot) || realpath($configuredRoot) !== $root) {
+            throw new \RuntimeException('documents.recovery.volume_unavailable');
+        }
+        foreach ([$root, $root.DIRECTORY_SEPARATOR.'public', $root.DIRECTORY_SEPARATOR.'private', $root.DIRECTORY_SEPARATOR.'system'] as $directory) {
+            clearstatcache(true, $directory);
+            if (is_link($directory) || !is_dir($directory) || !is_readable($directory) || !is_writable($directory)) {
+                throw new \RuntimeException('documents.recovery.volume_unavailable');
+            }
+        }
+        $this->qualifyVolume($root);
+
+        return $root;
+    }
+
+    /**
      * Exercise the same physical primitives required by the runtime operator.
      * Probe names are random, hidden, contain no document data and are never
      * used to overwrite or clean up pre-existing nodes.

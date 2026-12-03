@@ -96,6 +96,39 @@ final class DocumentStorageProvisionerTest extends TestCase
         }
     }
 
+    public function testRecoveryQualifiesOnlyExistingNativeStorage(): void
+    {
+        $provisioner = new DocumentStorageProvisioner();
+        $expected = realpath($this->workspace).DIRECTORY_SEPARATOR.'storage';
+        try {
+            $provisioner->qualifyExisting($this->workspace.'/backend', $expected);
+            self::fail('Recovery must not provision missing storage.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('documents.recovery.volume_unavailable', $exception->getMessage());
+        }
+        self::assertDirectoryDoesNotExist($expected);
+
+        $root = $provisioner->provision($this->workspace.'/backend')['root'];
+        file_put_contents($root.'/private/keep.txt', 'keep');
+        self::assertSame($root, $provisioner->qualifyExisting($this->workspace.'/backend', str_replace(DIRECTORY_SEPARATOR, '/', $root)));
+        self::assertSame(['.', '..', 'private', 'public', 'system'], scandir($root));
+        self::assertSame(['.', '..', 'keep.txt'], scandir($root.'/private'));
+
+        rmdir($root.'/system');
+        mkdir($this->workspace.'/other', 0700);
+        foreach ([$root, $this->workspace.'/other'] as $invalid) {
+            try {
+                $provisioner->qualifyExisting($this->workspace.'/backend', $invalid);
+                self::fail('Expected existing volume qualification refusal.');
+            } catch (\RuntimeException $exception) {
+                self::assertSame('documents.recovery.volume_unavailable', $exception->getMessage());
+            }
+            self::assertDirectoryDoesNotExist($root.'/system');
+            self::assertSame('keep', file_get_contents($root.'/private/keep.txt'));
+            self::assertSame(['.', '..'], scandir($this->workspace.'/other'));
+        }
+    }
+
     public function testRejectsInvalidPublicUrlsBeforeCreatingAnyDirectories(): void
     {
         $provisioner = new DocumentStorageProvisioner();

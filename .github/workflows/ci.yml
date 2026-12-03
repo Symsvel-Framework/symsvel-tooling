@@ -115,6 +115,18 @@ jobs:
           mysql --host=127.0.0.1 --port=3307 --protocol=tcp --user=root --password="$SYMSVEL_CI_POSTGRES_PASSWORD" --execute='SELECT 1' symsvel_rollback_ci
           vendor/bin/phpunit --display-warnings --display-skipped --fail-on-warning
 
+      - name: Checkout qualified optional Documents module
+        uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: 2e395bead187e7e20fe460a02957ab52aa151add
+          path: .symdocuments-recovery-ci
+          persist-credentials: false
+      - name: Qualify real document recovery orchestration
+        run: |
+          composer --working-dir=.symdocuments-recovery-ci install --no-interaction --prefer-dist --no-progress
+          php tests/Fixtures/qualify-document-recovery.php .symdocuments-recovery-ci
+
   documentation-navigation:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04

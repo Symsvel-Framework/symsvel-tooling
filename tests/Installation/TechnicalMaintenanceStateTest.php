@@ -224,11 +224,17 @@ final class TechnicalMaintenanceStateTest extends TestCase
     public function testOfflineOperationErrorCatalogueParity(): void
     {
         $expected = [
+            'documents.recovery.absence_not_confirmed',
+            'documents.recovery.baseline_unavailable',
             'documents.recovery.delivery_active',
+            'documents.recovery.invalid_action',
             'documents.recovery.invalid_timeout',
+            'documents.recovery.module_unavailable',
             'documents.recovery.request_drain_timeout',
             'documents.recovery.request_lock_unreadable',
             'documents.recovery.request_lock_unsafe',
+            'documents.recovery.volume_not_confirmed',
+            'documents.recovery.volume_unavailable',
             'documents.recovery.writers_not_confirmed',
         ];
         foreach (['en', 'fr'] as $locale) {
