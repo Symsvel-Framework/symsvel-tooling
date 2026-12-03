@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Tests\Installation;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 use SymSvel\Tooling\Installation\DocumentStorageProvisioner;
 
 final class DocumentStorageProvisionerTest extends TestCase
@@ -20,18 +21,9 @@ final class DocumentStorageProvisionerTest extends TestCase
 
     protected function tearDown(): void
     {
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->workspace, \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::CHILD_FIRST,
-        );
-        foreach ($iterator as $entry) {
-            if ($entry->isLink() || !$entry->isDir()) {
-                unlink($entry->getPathname());
-            } else {
-                rmdir($entry->getPathname());
-            }
-        }
-        rmdir($this->workspace);
+        // Use the existing cross-platform Symfony cleanup primitive: a Windows
+        // directory symlink requires different removal semantics from POSIX.
+        (new Filesystem())->remove($this->workspace);
     }
 
     public function testPreparesEnvironmentForBothPublicUrlModes(): void
@@ -141,10 +133,13 @@ final class DocumentStorageProvisionerTest extends TestCase
         ];
         foreach (['en', 'fr'] as $locale) {
             $source = (string) file_get_contents($directory.'/documents_provision.'.$locale.'.yaml');
-            preg_match_all("/^(documents\\.provision\\.[a-z_]+): '[^'\\r\\n]+'$/m", $source, $matches);
-            $keys = $matches[1];
-            sort($keys);
-            self::assertSame($expected, $keys);
+            $normalized = str_replace("\r\n", "\n", $source);
+            foreach ([$source, $normalized, str_replace("\n", "\r\n", $normalized)] as $checkout) {
+                preg_match_all("/^(documents\\.provision\\.[a-z_]+): '[^'\\r\\n]+'\\r?$/m", $checkout, $matches);
+                $keys = $matches[1];
+                sort($keys);
+                self::assertSame($expected, $keys);
+            }
         }
     }
 
@@ -194,6 +189,7 @@ final class DocumentStorageProvisionerTest extends TestCase
     public function testRefusesStorageSymlinkWithoutTouchingTarget(): void
     {
         mkdir($this->workspace.'/other', 0700);
+        file_put_contents($this->workspace.'/other/keep.txt', 'untouched');
         if (!@symlink($this->workspace.'/other', $this->workspace.'/storage')) {
             self::markTestSkipped('Symlinks not available on this runner.');
         }
@@ -202,6 +198,11 @@ final class DocumentStorageProvisionerTest extends TestCase
             (new DocumentStorageProvisioner())->provision($this->workspace.'/backend');
         } finally {
             self::assertDirectoryDoesNotExist($this->workspace.'/other/public');
+            (new Filesystem())->remove($this->workspace.'/storage');
+            clearstatcache(true, $this->workspace.'/storage');
+            self::assertFalse(is_link($this->workspace.'/storage'));
+            self::assertDirectoryDoesNotExist($this->workspace.'/storage');
+            self::assertSame('untouched', file_get_contents($this->workspace.'/other/keep.txt'));
         }
     }
 
