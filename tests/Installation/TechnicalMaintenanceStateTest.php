@@ -221,6 +221,141 @@ final class TechnicalMaintenanceStateTest extends TestCase
         }
     }
 
+    public function testOfflineOperationErrorCatalogueParity(): void
+    {
+        $expected = [
+            'documents.recovery.delivery_active',
+            'documents.recovery.invalid_timeout',
+            'documents.recovery.request_drain_timeout',
+            'documents.recovery.request_lock_unreadable',
+            'documents.recovery.request_lock_unsafe',
+            'documents.recovery.writers_not_confirmed',
+        ];
+        foreach (['en', 'fr'] as $locale) {
+            $source = (string) file_get_contents(dirname(__DIR__, 2).'/translations/documents_recovery.'.$locale.'.yaml');
+            preg_match_all("/^(documents\\.recovery\\.[a-z_]+): '[^'\\r\\n]+'\\r?$/m", $source, $matches);
+            $keys = $matches[1];
+            sort($keys);
+            self::assertSame($expected, $keys);
+        }
+    }
+
+    public function testOfflineOperationRequiresExplicitConfirmationAndNeverCreatesMarker(): void
+    {
+        $state = new TechnicalMaintenanceState();
+        try {
+            $state->withQuiescedRequests($this->root, false, static function (): void {
+                self::fail('Unconfirmed operation must not run.');
+            }, 0);
+            self::fail('Expected explicit confirmation requirement.');
+        } catch (\DomainException $exception) {
+            self::assertSame('documents.recovery.writers_not_confirmed', $exception->getMessage());
+        }
+        self::assertFileDoesNotExist($this->marker);
+        $called = false;
+        $state->withQuiescedRequests($this->root, true, function () use (&$called): void {
+            $called = true;
+            self::assertFileDoesNotExist($this->marker);
+            $probe = new Process([PHP_BINARY, '-r', '$f=fopen($argv[1], "rb"); exit(flock($f, LOCK_SH|LOCK_NB) ? 1 : 0);', $this->directory.'/maintenance-requests.lock']);
+            $probe->mustRun();
+            $transition = new Process([PHP_BINARY, '-r', 'require $argv[1]; require $argv[2]; try { (new \SymSvel\Tooling\Installation\TechnicalMaintenanceState())->enter($argv[3], $argv[4]); exit(2); } catch (\RuntimeException $e) { echo $e->getMessage(); exit(0); }',
+                dirname(__DIR__, 2).'/src/Installation/SetupState.php',
+                dirname(__DIR__, 2).'/src/Installation/TechnicalMaintenanceState.php',
+                $this->root, self::REVISION,
+            ]);
+            $transition->mustRun();
+            self::assertStringContainsString('Another maintenance state transition is running', $transition->getOutput());
+            self::assertFileDoesNotExist($this->marker);
+        }, 0);
+        self::assertTrue($called);
+        self::assertFileDoesNotExist($this->marker);
+        self::assertFileExists($this->directory.'/maintenance-requests.lock');
+        self::assertFileExists($this->directory.'/maintenance-state.lock');
+        $probe = new Process([PHP_BINARY, '-r', '$f=fopen($argv[1], "rb"); exit(flock($f, LOCK_SH|LOCK_NB) ? 0 : 1);', $this->directory.'/maintenance-requests.lock']);
+        $probe->mustRun();
+    }
+
+    public function testOfflineOperationNeverBorrowsExistingDeliveryMarker(): void
+    {
+        $state = new TechnicalMaintenanceState();
+        $state->enter($this->root, self::REVISION);
+        $before = file_get_contents($this->marker);
+        try {
+            $state->withQuiescedRequests($this->root, true, static function (): void {
+                self::fail('Delivery marker must block offline operations.');
+            }, 0);
+            self::fail('Expected delivery conflict.');
+        } catch (\DomainException $exception) {
+            self::assertSame('documents.recovery.delivery_active', $exception->getMessage());
+        }
+        self::assertSame($before, file_get_contents($this->marker));
+    }
+
+    public function testOfflineOperationRefusesActiveRequestsAndReleasesLocksAfterFailure(): void
+    {
+        $state = new TechnicalMaintenanceState();
+        $lockPath = $this->directory.'/maintenance-requests.lock';
+        $lock = fopen($lockPath, 'rb');
+        self::assertIsResource($lock);
+        try {
+            self::assertTrue(flock($lock, LOCK_SH | LOCK_NB));
+            $process = new Process([PHP_BINARY, '-r', 'require $argv[1]; require $argv[2]; try { (new \SymSvel\Tooling\Installation\TechnicalMaintenanceState())->withQuiescedRequests($argv[3], true, static function (): void { exit(3); }, 0); exit(2); } catch (\RuntimeException $e) { echo $e->getMessage(); exit(0); }',
+                dirname(__DIR__, 2).'/src/Installation/SetupState.php',
+                dirname(__DIR__, 2).'/src/Installation/TechnicalMaintenanceState.php',
+                $this->root,
+            ]);
+            $process->mustRun();
+            self::assertSame('documents.recovery.request_drain_timeout', $process->getOutput());
+            self::assertFileDoesNotExist($this->marker);
+        } finally {
+            fclose($lock);
+        }
+
+        try {
+            $state->withQuiescedRequests($this->root, true, static function (): void {
+                throw new \LogicException('interrupted operation');
+            }, 0);
+            self::fail('Expected operation failure.');
+        } catch (\LogicException $exception) {
+            self::assertSame('interrupted operation', $exception->getMessage());
+        }
+        self::assertFileDoesNotExist($this->marker);
+        $state->enter($this->root, self::REVISION);
+        $state->deliver($this->root, self::REVISION, static fn (): bool => true, 0);
+        self::assertFileDoesNotExist($this->marker);
+    }
+
+    public function testOfflineOperationRefusesPendingProductionRecovery(): void
+    {
+        $journal = $this->directory.'/production-migrations.json';
+        file_put_contents($journal, '{}');
+        try {
+            (new TechnicalMaintenanceState())->withQuiescedRequests($this->root, true, static function (): void {
+                self::fail('Pending migration journal must block offline operations.');
+            }, 0);
+            self::fail('Expected production recovery refusal.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('Unresolved production recovery', $exception->getMessage());
+        }
+        self::assertSame('{}', file_get_contents($journal));
+        self::assertFileDoesNotExist($this->marker);
+    }
+
+    public function testOfflineOperationRefusesMissingRequestLock(): void
+    {
+        unlink($this->directory.'/maintenance-requests.lock');
+        try {
+            (new TechnicalMaintenanceState())->withQuiescedRequests($this->root, true, static function (): void {
+                self::fail('Missing native lock must block operation.');
+            }, 0);
+            self::fail('Expected missing lock refusal.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('documents.recovery.request_lock_unsafe', $exception->getMessage());
+        }
+        self::assertFileDoesNotExist($this->marker);
+        self::assertFileDoesNotExist($this->directory.'/maintenance-requests.lock');
+    }
+
     public function testInvalidRevisionCannotCreateMarker(): void
     {
         try {

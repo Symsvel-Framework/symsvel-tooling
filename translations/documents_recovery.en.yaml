@@ -1,0 +1,6 @@
+documents.recovery.writers_not_confirmed: 'Confirm that all non-HTTP writers are stopped before starting document recovery.'
+documents.recovery.invalid_timeout: 'Invalid request drain timeout.'
+documents.recovery.delivery_active: 'A backend delivery is active or interrupted. Resolve it before document recovery.'
+documents.recovery.request_lock_unsafe: 'The native request lock is missing or unsafe.'
+documents.recovery.request_lock_unreadable: 'The native request lock cannot be read.'
+documents.recovery.request_drain_timeout: 'Active HTTP requests did not finish within the allowed time.'

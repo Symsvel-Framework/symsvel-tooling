@@ -1,0 +1,6 @@
+documents.recovery.writers_not_confirmed: 'Confirmez l’arrêt de tous les processus d’écriture hors HTTP avant la récupération documentaire.'
+documents.recovery.invalid_timeout: 'Délai de drainage des requêtes invalide.'
+documents.recovery.delivery_active: 'Une livraison du backend est active ou interrompue. Terminez-la avant la récupération documentaire.'
+documents.recovery.request_lock_unsafe: 'Le verrou natif des requêtes est absent ou non sécurisé.'
+documents.recovery.request_lock_unreadable: 'Le verrou natif des requêtes ne peut pas être lu.'
+documents.recovery.request_drain_timeout: 'Les requêtes HTTP actives ne se sont pas terminées dans le délai autorisé.'

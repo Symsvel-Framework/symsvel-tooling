@@ -75,19 +75,56 @@ final class TechnicalMaintenanceState
         });
     }
 
+    /**
+     * Internal, synchronous offline operation, independent of Git delivery.
+     * The caller must stop/coordinate non-HTTP writers and verify the volume.
+     * Never borrow, create or release a persistent deployment marker.
+     *
+     * @internal
+     * @param callable():void $operation
+     */
+    public function withQuiescedRequests(string $workspace, bool $writersStopped, callable $operation, int $timeoutSeconds = 120): void
+    {
+        if (PHP_SAPI !== 'cli' || !$writersStopped) {
+            throw new \DomainException('documents.recovery.writers_not_confirmed');
+        }
+        if ($timeoutSeconds < 0 || $timeoutSeconds > 3600) {
+            throw new \InvalidArgumentException('documents.recovery.invalid_timeout');
+        }
+
+        // Hold the existing transition lock across the entire operation.
+        // No delivery can publish its marker or begin mutation in this scope.
+        $this->withLock($workspace, function (string $directory) use ($operation, $timeoutSeconds): void {
+            $marker = $directory.'/maintenance.json';
+            clearstatcache(true, $marker);
+            if (is_link($marker) || file_exists($marker)) {
+                throw new \DomainException('documents.recovery.delivery_active');
+            }
+            $pending = dirname($directory).'/backend/.git/symsvel-deploy.pending';
+            clearstatcache(true, $pending);
+            if (is_link($pending) || file_exists($pending)) {
+                throw new \DomainException('documents.recovery.delivery_active');
+            }
+            $this->assertNoRecovery($directory);
+            // The installed Back denies shared-lock acquisition while this
+            // exclusive lock is held, even without a deployment marker.
+            $this->withDrainedRequests($directory, $timeoutSeconds, $operation, false);
+        });
+    }
+
     /** @param callable():void $operation */
-    private function withDrainedRequests(string $directory, int $timeoutSeconds, callable $operation): void
+    private function withDrainedRequests(string $directory, int $timeoutSeconds, callable $operation, bool $persistentMarker = true): void
     {
         $path = $directory.'/maintenance-requests.lock';
         clearstatcache(true, $path);
         // Do not create a missing lock here: the installed Back must already
         // participate in this protocol. A marker alone cannot prove that.
         if (is_link($path) || !is_file($path)) {
-            throw new \RuntimeException('Native request lock is missing or unsafe; maintenance remains active.');
+            throw new \RuntimeException($persistentMarker ? 'Native request lock is missing or unsafe; maintenance remains active.' : 'documents.recovery.request_lock_unsafe');
         }
         $lock = @fopen($path, 'rb');
         if ($lock === false) {
-            throw new \RuntimeException('Native request lock is unreadable; maintenance remains active.');
+            throw new \RuntimeException($persistentMarker ? 'Native request lock is unreadable; maintenance remains active.' : 'documents.recovery.request_lock_unreadable');
         }
         try {
             $deadline = hrtime(true) + $timeoutSeconds * 1_000_000_000;
@@ -101,7 +138,7 @@ final class TechnicalMaintenanceState
                 }
                 usleep(50_000);
             } while (true);
-            throw new \RuntimeException('Request drain timed out; maintenance remains active.');
+            throw new \RuntimeException($persistentMarker ? 'Request drain timed out; maintenance remains active.' : 'documents.recovery.request_drain_timeout');
         } finally {
             fclose($lock);
         }
