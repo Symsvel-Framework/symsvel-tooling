@@ -19,8 +19,9 @@ chmod 0755 "$fixture"
 mkdir "$fixture/.symsvel" "$fixture/backend" "$fixture/backend/.git" "$fixture/scratch"
 chmod 0755 "$fixture/.symsvel" "$fixture/backend"
 chmod 0711 "$fixture/backend/.git"
-sudo -n chown "$writer:$(id -gn "$writer")" "$fixture/scratch"
+# Set the fixture permissions while still owning the directory.
 chmod 0700 "$fixture/scratch"
+sudo -n chown "$writer:$(id -gn "$writer")" "$fixture/scratch"
 cp "$root/src/Installation/SetupState.php" "$root/src/Installation/TechnicalMaintenanceState.php" "$fixture/"
 chmod 0644 "$fixture/"*.php
 printf '%s' '{"schema":1,"status":"completed"}' > "$fixture/.symsvel/setup.json"
