@@ -118,11 +118,13 @@ final class ComposerTransactionRunner
         $initialFiles = $this->workspaceFiles($backend);
         $transaction = $this->snapshots->begin($backend);
         $workspaceSnapshot = new WorkspaceFileSnapshot($backend, $transaction);
+        $receipts = new MigrationReceiptSnapshot(dirname($backend), $transaction);
         $vendorSnapshot = new RuntimeArtifactSnapshot($backend, $transaction.'/backend', ['vendor']);
         /** @var list<RuntimeArtifactSnapshot> $runtimeSnapshots */
         $runtimeSnapshots = [];
         try {
             if ($databaseUrl !== null) {
+                $receipts->capture();
                 $databaseCheckpoint = $databaseBackup->capture($backend, $databaseUrl);
             }
             $workspaceSnapshot->capture();
@@ -202,6 +204,9 @@ final class ComposerTransactionRunner
             if ($databaseCheckpoint !== null) {
                 try {
                     $databaseBackup->restore($databaseUrl, $databaseCheckpoint);
+                    // The receipt registry lives outside backend/, so a source
+                    // rollback alone cannot restore its database correspondence.
+                    $receipts->restore();
                 } catch (\Throwable $recovery) {
                     $recoveryErrors[] = 'DB / PostgreSQL: '.$recovery->getMessage();
                 }

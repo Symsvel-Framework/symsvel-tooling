@@ -727,12 +727,17 @@ final class ComposerTransactionRunnerTest extends TestCase
             return trim($process->getOutput());
         };
         file_put_contents($this->backend.'/.env.local', 'DATABASE_URL="'.$url.'"'."\n");
+        $receiptPath = dirname($this->backend).'/.symsvel/migrations.json';
+        mkdir(dirname($receiptPath), 0700, true);
+        $receiptBefore = "{\"schema\":1,\"entries\":{}}\n";
+        file_put_contents($receiptPath, $receiptBefore);
         try {
             $sql("DROP TABLE IF EXISTS symsvel_partial_created; DROP TABLE IF EXISTS symsvel_partial_original; CREATE TABLE symsvel_partial_original (id INTEGER PRIMARY KEY, value TEXT); INSERT INTO symsvel_partial_original VALUES (1, 'before');");
-            $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $backend) use ($sql): void {
+            $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $backend) use ($sql, $receiptPath): void {
                 self::assertSame(['composer', 'update', 'existing'], $command);
                 file_put_contents($backend.'/composer.lock', '{"mutated":true}');
                 $sql("UPDATE symsvel_partial_original SET value='after'; CREATE TABLE symsvel_partial_created (id INTEGER); INSERT INTO symsvel_partial_created VALUES (7);");
+                file_put_contents($receiptPath, '{"schema":1,"entries":{"new":true}}');
                 $sql('INSERT INTO symsvel_partial_created (nonexistent_column) VALUES (8);');
             });
             try {
@@ -741,11 +746,13 @@ final class ComposerTransactionRunnerTest extends TestCase
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
+            self::assertSame($receiptBefore, file_get_contents($receiptPath));
             self::assertSame('before', $sql('SELECT value FROM symsvel_partial_original WHERE id=1'));
             self::assertSame('0', $sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='symsvel_partial_created'"));
             self::assertSame('{"packages":[{"name":"existing"}]}', file_get_contents($this->backend.'/composer.lock'));
         } finally {
             @unlink($this->backend.'/.env.local');
+            @unlink($receiptPath);
             $sql('DROP TABLE IF EXISTS symsvel_partial_created; DROP TABLE IF EXISTS symsvel_partial_original;');
         }
     }
