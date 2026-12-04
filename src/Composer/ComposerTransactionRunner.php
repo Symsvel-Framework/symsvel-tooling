@@ -11,6 +11,9 @@ use SymSvel\Tooling\Process\NativeCommand;
 use Symfony\Component\Process\Process;
 use SymSvel\Tooling\Update\RuntimeArtifactSnapshot;
 use SymSvel\Tooling\Update\BackendNativeUpdatePlan;
+use SymSvel\Tooling\Update\WorkspaceNativeApply;
+use SymSvel\Tooling\Module\SvelteBuildScopeDetector;
+use SymSvel\Tooling\Installation\InterfaceApiOrigin;
 use SymSvel\Tooling\Update\ProjectChannel;
 use SymSvel\Tooling\Update\WorkspaceDatabaseBackup;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
@@ -40,8 +43,9 @@ final class ComposerTransactionRunner
     /**
      * @param list<string> $arguments Composer arguments, starting with require/update/remove
      * @param null|callable(string):void $progress
+     * @param null|array<string, array{revision: string, incoming: array<string, string>, baseline: array<string, string>, plan: array{add: list<string>, replace: list<string>, delete: list<string>, conflicts: list<string>}, upstream: string}> $interfaceUpdates Prepared native plans; null preserves Composer-only behavior.
      */
-    public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null): void
+    public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null, ?array $interfaceUpdates = null): void
     {
         if (!in_array($arguments[0] ?? '', ['require', 'update', 'remove'], true)) {
             throw new \InvalidArgumentException('Unsupported Composer operation.');
@@ -58,6 +62,9 @@ final class ComposerTransactionRunner
         $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         if ($backUpdate !== null && ($bootstrap || $arguments[0] !== 'update' || $backUpdate->backend !== $backend)) {
             throw new \InvalidArgumentException('Native Back plan incompatible with transaction.');
+        }
+        if ($interfaceUpdates !== null && ($bootstrap || $arguments[0] !== 'update')) {
+            throw new \InvalidArgumentException('Native interface plans incompatible with transaction.');
         }
         if ($arguments[0] === 'remove') {
             $this->preventNativeModuleRemoval($backend, $arguments);
@@ -115,6 +122,8 @@ final class ComposerTransactionRunner
         $databaseCheckpoint = null;
         $migrationJournal = dirname($backend).'/.symsvel/migration-recovery.json';
         $migrationJournalExisted = file_exists($migrationJournal) || is_link($migrationJournal);
+        $detector = new SvelteBuildScopeDetector();
+        $initialInventory = $interfaceUpdates === null ? [] : $detector->readInventory($backend);
         $initialFiles = $this->workspaceFiles($backend);
         $transaction = $this->snapshots->begin($backend);
         $workspaceSnapshot = new WorkspaceFileSnapshot($backend, $transaction);
@@ -163,6 +172,9 @@ final class ComposerTransactionRunner
         }
         try {
             $backUpdate?->apply();
+            if ($interfaceUpdates !== null) {
+                (new WorkspaceNativeApply())->apply($backend, $interfaceUpdates);
+            }
             $removedVersions = [];
             if ($arguments[0] === 'remove') {
                 $removedVersions = $this->removeModuleMigrations($backend, $arguments, $databaseUrl, $progress);
@@ -178,7 +190,11 @@ final class ComposerTransactionRunner
                 // Pure PHP metadata writers: never boot Symfony with stale module paths.
                 (new \SymSvel\Tooling\Module\ComposerModuleBundleMapWriter())->write($backend);
                 (new \SymSvel\Tooling\Module\ComposerModuleInventoryWriter())->write($backend);
-                $this->execute(['composer', 'run-script', 'post-update-cmd'], $backend, $progress);
+                // Global updates own the final builds; the existing hook still
+                // publishes module sources and routes before migrations.
+                $this->execute(['composer', 'run-script', 'post-update-cmd'], $backend, $progress,
+                    $interfaceUpdates === null ? [] : ['SYMSVEL_DEFER_BUILDS' => '1']);
+
             }
             // Ownership compilation consumes the refreshed Composer module inventory.
             // Publish it before booting the container for migrations or settings.
@@ -195,9 +211,13 @@ final class ComposerTransactionRunner
                 $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:languages:translations:sync', '--no-interaction'], $backend, $progress);
             }
             $this->removeCompiledMigrations($backend, $removedVersions);
-            if ($backUpdate !== null) {
+            if ($interfaceUpdates !== null) {
+                $changedScopes = $detector->changedScopes(dirname($backend), $initialInventory, $detector->readInventory($backend));
+                $this->buildNativeInterfaces($backend, $interfaceUpdates, $changedScopes, $progress);
+            }
+            if ($backUpdate !== null || $interfaceUpdates !== null) {
                 $this->execute(['composer', 'audit', '--locked'], $backend, $progress);
-                $backUpdate->commit();
+                $backUpdate?->commit();
             }
         } catch (\Throwable $failure) {
             $recoveryErrors = [];
@@ -320,6 +340,36 @@ final class ComposerTransactionRunner
         // Derived local docs are regenerated only after the Composer transaction
         // commits. Never publish module pages while a rollback is still possible.
         $this->docsRefresher->afterSuccess($backend, $progress);
+    }
+
+    /** Build the union of native, module and configuration changes exactly once. */
+    private function buildNativeInterfaces(string $backend, array $prepared, array $changedScopes, ?callable $progress): void
+    {
+        foreach (['bo', 'app', 'front'] as $scope) {
+            $directory = dirname($backend).'/'.$scope;
+            if (!is_dir($directory)) {
+                continue;
+            }
+            if (is_link($directory) || !is_file($directory.'/package.json')) {
+                throw new \RuntimeException('Invalid native interface: '.$scope);
+            }
+            $entry = $prepared[$scope] ?? null;
+            $nativeChanged = $entry !== null && $entry['incoming'] !== $entry['baseline'];
+            $dependenciesChanged = $entry !== null && (
+                ($entry['incoming']['package.json'] ?? null) !== ($entry['baseline']['package.json'] ?? null)
+                || ($entry['incoming']['package-lock.json'] ?? null) !== ($entry['baseline']['package-lock.json'] ?? null)
+            );
+            $configuration = (new InterfaceApiOrigin())->publish($backend, $scope);
+            $missingDependencies = !is_dir($directory.'/node_modules');
+            if (!$nativeChanged && !in_array($scope, $changedScopes, true)
+                && !$configuration['changed'] && !$missingDependencies && is_dir($directory.'/build')) {
+                continue;
+            }
+            if ($dependenciesChanged || $missingDependencies) {
+                $this->execute(['npm', 'ci'], $directory, $progress, $configuration['environment']);
+            }
+            $this->execute(['npm', 'run', 'build'], $directory, $progress, $configuration['environment']);
+        }
     }
 
     /**
@@ -641,13 +691,13 @@ final class ComposerTransactionRunner
     }
 
     /** @param list<string> $command */
-    private function execute(array $command, string $backend, ?callable $progress): void
+    private function execute(array $command, string $backend, ?callable $progress, array $environment = []): void
     {
         if ($this->commandRunner !== null) {
-            ($this->commandRunner)($command, $backend, $progress);
+            ($this->commandRunner)($command, $backend, $progress, $environment);
             return;
         }
-        $process = new Process(NativeCommand::resolve($command), $backend);
+        $process = new Process(NativeCommand::resolve($command), $backend, $environment);
         $process->setTimeout(900);
         $process->run(static function (string $type, string $output) use ($progress): void {
             if ($progress !== null) {
