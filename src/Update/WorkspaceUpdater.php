@@ -6,6 +6,7 @@ namespace SymSvel\Tooling\Update;
 
 use SymSvel\Tooling\Process\PhpCliExecutableResolver;
 use SymSvel\Tooling\Process\NativeCommand;
+use SymSvel\Tooling\Installation\InterfaceApiOrigin;
 use Symfony\Component\Process\Process;
 use SymSvel\Tooling\Composer\ComposerTransactionSnapshot;
 use SymSvel\Tooling\Composer\WorkspaceFileSnapshot;
@@ -344,7 +345,10 @@ final class WorkspaceUpdater
             ($this->runner)($command, $cwd);
             return;
         }
-        $process = new Process(NativeCommand::resolve($command), $cwd);
+        $environment = $command === ['npm', 'run', 'build']
+            ? (new InterfaceApiOrigin())->publish(dirname($cwd).'/backend', basename($cwd))['environment']
+            : [];
+        $process = new Process(NativeCommand::resolve($command), $cwd, $environment);
         $process->setTimeout(900);
         $process->run();
         if (!$process->isSuccessful()) {

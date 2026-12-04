@@ -94,7 +94,10 @@ final class ComponentInstaller
                     $commands[] = ['npm', 'run', 'build'];
                 }
                 foreach ($commands as $command) {
-                    $step = new Process(NativeCommand::resolve($command), $target);
+                    $environment = $command === ['npm', 'run', 'build']
+                        ? (new InterfaceApiOrigin())->publish($projectDir.'/backend', $component)['environment']
+                        : [];
+                    $step = new Process(NativeCommand::resolve($command), $target, $environment);
                     $step->setTimeout(600);
                     $step->run();
                     if (!$step->isSuccessful()) {

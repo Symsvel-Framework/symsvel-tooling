@@ -100,7 +100,8 @@ final class ComponentLifecycleInstaller
             // During initial setup, defer all interface builds until the wizard
             // has finished provisioning the database and first administrator.
             if (getenv('SYMSVEL_DEFER_BUILDS') !== '1') {
-                $build = new Process(NativeCommand::resolve(['npm', 'run', 'build']), $target);
+                $environment = (new InterfaceApiOrigin())->publish($backend, $component)['environment'];
+                $build = new Process(NativeCommand::resolve(['npm', 'run', 'build']), $target, $environment);
                 $build->setTimeout(600);
                 $build->run();
                 if (!$build->isSuccessful()) {
