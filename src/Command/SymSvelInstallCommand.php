@@ -16,6 +16,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsCommand(name: 'symsvel:install', description: 'Install the SymSvel SvelteKit interfaces')]
 final class SymSvelInstallCommand extends Command
@@ -24,6 +25,8 @@ final class SymSvelInstallCommand extends Command
         #[Autowire('%kernel.project_dir%')] private readonly string $projectDir,
         private readonly ComponentInstaller $installer = new ComponentInstaller(),
         private readonly DevDocumentationBuilder $docsBuilder = new DevDocumentationBuilder(),
+        private readonly ?TranslatorInterface $translator = null,
+        #[Autowire('%kernel.default_locale%')] private readonly string $locale = 'en',
     ) {
         parent::__construct();
     }
@@ -101,7 +104,12 @@ final class SymSvelInstallCommand extends Command
             $io->text('Building local developer documentation (MkDocs)...');
             $this->docsBuilder->build($root);
         } catch (\Throwable $exception) {
-            $io->error($exception->getMessage());
+            $message = $exception->getMessage();
+            if ($this->translator !== null && str_starts_with($message, 'documents.recovery.')) {
+                $messages = new DocumentRecoveryMessages($this->translator);
+                $message = $messages->errorMessage($exception, $messages->normalizeLocale($this->locale));
+            }
+            $io->error($message);
             return Command::FAILURE;
         }
 

@@ -188,6 +188,42 @@ final class DocumentStorageProvisionerTest extends TestCase
         }
     }
 
+    public function testLocalExpectedWriterCheckIsReadOnlyAndRejectsOtherOwner(): void
+    {
+        if ('Windows' === PHP_OS_FAMILY) {
+            self::assertTrue(true);
+            return;
+        }
+        $provisioner = new DocumentStorageProvisioner();
+        $backend = $this->workspace.'/backend';
+        $root = $provisioner->provision($backend)['root'];
+        $uid = fileowner($root);
+        self::assertIsInt($uid);
+        file_put_contents($root.'/private/keep.txt', 'preserved');
+        if ($uid > 0) {
+            $provisioner->assertExpectedPosixWriter($backend, $uid);
+        }
+        try {
+            $provisioner->assertExpectedPosixWriter($backend, $uid + 1);
+            self::fail('A different HTTP owner must be refused.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('documents.provision.identity_mismatch', $error->getMessage());
+        }
+        self::assertSame('preserved', file_get_contents($root.'/private/keep.txt'));
+        self::assertSame(['.', '..', 'private', 'public', 'system'], scandir($root));
+        if ($uid > 0) {
+            chmod($root.'/private', 0500);
+            try {
+                $provisioner->assertExpectedPosixWriter($backend, $uid);
+                self::fail('An owner without write access must be refused.');
+            } catch (\RuntimeException $error) {
+                self::assertSame('documents.provision.unsafe_permissions', $error->getMessage());
+            } finally {
+                chmod($root.'/private', 0700);
+            }
+        }
+    }
+
     public function testSetupErrorCataloguesHaveExactKeyParity(): void
     {
         $directory = dirname(__DIR__, 2).'/translations';

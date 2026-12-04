@@ -216,6 +216,26 @@ final class DocumentStorageProvisioner
             throw new \RuntimeException('documents.provision.identity_mismatch');
         }
 
+        $this->assertDirectoryIdentity($root, $identity['uid']);
+    }
+
+    /**
+     * Local wizard preflight for an independently selected HTTP writer.
+     * Inspect only the four native directories; never access their contents,
+     * change ownership or pretend to have executed the physical writer probe.
+     */
+    public function assertExpectedPosixWriter(string $backend, int $uid): void
+    {
+        $canonical = realpath($backend);
+        if ('Windows' === PHP_OS_FAMILY || $uid <= 0 || $canonical === false
+            || is_link($backend) || !is_dir($canonical) || basename($canonical) !== 'backend') {
+            throw new \RuntimeException('documents.provision.identity_mismatch');
+        }
+        $this->assertDirectoryIdentity(dirname($canonical).DIRECTORY_SEPARATOR.'storage', $uid, true);
+    }
+
+    private function assertDirectoryIdentity(string $root, int $uid, bool $requireOwnerAccess = false): void
+    {
         $allowed = [
             $root => 0711,
             $root.DIRECTORY_SEPARATOR.'public' => 0755,
@@ -228,12 +248,13 @@ final class DocumentStorageProvisioner
             if (false === $node || 0040000 !== ($node['mode'] & 0170000)) {
                 throw new \RuntimeException('documents.provision.unsafe_path');
             }
-            if ($node['uid'] !== $identity['uid']) {
+            if ($node['uid'] !== $uid) {
                 throw new \RuntimeException('documents.provision.identity_mismatch');
             }
             // In particular, Linux named ACL write grants raise the group
             // mask. Do not silently accept them for this single-owner model.
-            if (0 !== (($node['mode'] & 0777) & ~$maximumMode)) {
+            if (0 !== (($node['mode'] & 0777) & ~$maximumMode)
+                || ($requireOwnerAccess && 0700 !== ($node['mode'] & 0700))) {
                 throw new \RuntimeException('documents.provision.unsafe_permissions');
             }
         }
