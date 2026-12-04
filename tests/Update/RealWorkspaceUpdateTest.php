@@ -94,7 +94,7 @@ final class RealWorkspaceUpdateTest extends TestCase
         self::assertSame('after', file_get_contents($this->backend.'/native.txt'));
         $manifest = new ComponentManifest($this->backend);
         foreach (['back', 'bo', 'app', 'front'] as $scope) {
-            self::assertSame(trim($this->run(['git', 'rev-parse', 'HEAD'], $this->repositories[$scope])), $manifest->get($scope)['revision']);
+            self::assertSame(trim($this->runProcess(['git', 'rev-parse', 'HEAD'], $this->repositories[$scope])), $manifest->get($scope)['revision']);
         }
         foreach (['bo', 'app'] as $scope) {
             self::assertSame('after|1.1.0|http://api.choralys.local', file_get_contents($this->root.'/'.$scope.'/build/index.html'));
@@ -144,17 +144,17 @@ $db->exec('CREATE TABLE IF NOT EXISTS added (id INTEGER)');
 file_put_contents($root.'/.symsvel/migrations.json', '{"schema":1,"entries":[]}');
 PHP);
         $this->commit($back);
-        $this->run(['git', 'clone', '--branch', 'dev', $back, $this->backend]);
+        $this->runProcess(['git', 'clone', '--branch', 'dev', $back, $this->backend]);
         (new Filesystem())->remove($this->backend.'/.git');
         ProjectChannel::write($this->backend, ProjectChannel::DEV);
         $manifest = new ComponentManifest($this->backend);
-        $manifest->set('back', trim($this->run(['git', 'rev-parse', 'HEAD'], $back)), (new ComponentNativeSource())->files($back), (string) file_get_contents($back.'/composer.json'));
+        $manifest->set('back', trim($this->runProcess(['git', 'rev-parse', 'HEAD'], $back)), (new ComponentNativeSource())->files($back), (string) file_get_contents($back.'/composer.json'));
         // Back provenance excludes the project Composer document, handled by
         // the native three-way manifest merge.
         $entry = $manifest->get('back');
         unset($entry['files']['composer.json']);
         $manifest->set('back', $entry['revision'], $entry['files'], $entry['composer']);
-        $this->run(['composer', 'update', '--no-scripts', '--no-interaction'], $this->backend);
+        $this->runProcess(['composer', 'update', '--no-scripts', '--no-interaction'], $this->backend);
         mkdir($this->root.'/.symsvel');
         file_put_contents($this->root.'/.symsvel/migrations.json', "{\"schema\":1,\"entries\":{}}\n");
         file_put_contents($this->backend.'/.env.local', "APP_ENV=dev\nSYMSVEL_BACK_ORIGIN=http://api.choralys.local\nDATABASE_URL=\"sqlite://".$this->root."/test.sqlite\"\n");
@@ -178,16 +178,16 @@ if (fs.existsSync('.fail-build')) {
 }
 console.log('qualified build ' + scope + ': ' + native);
 JS);
-            $this->run(['npm', 'install', '--package-lock-only', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], $remote);
+            $this->runProcess(['npm', 'install', '--package-lock-only', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], $remote);
             $this->commit($remote);
             $target = $this->root.'/'.$scope;
-            $this->run(['git', 'clone', '--branch', 'dev', $remote, $target]);
+            $this->runProcess(['git', 'clone', '--branch', 'dev', $remote, $target]);
             (new Filesystem())->remove($target.'/.git');
-            $manifest->set($scope, trim($this->run(['git', 'rev-parse', 'HEAD'], $remote)), (new ComponentNativeSource())->files($remote));
+            $manifest->set($scope, trim($this->runProcess(['git', 'rev-parse', 'HEAD'], $remote)), (new ComponentNativeSource())->files($remote));
             file_put_contents($target.'/project.txt', 'keep '.$scope);
             file_put_contents($target.'/.env.local', "PUBLIC_API_URL=http://api.choralys.local\n");
-            $this->run(['npm', 'ci', '--offline', '--no-audit', '--no-fund'], $target);
-            $this->run(['npm', 'run', 'build'], $target, ['PUBLIC_API_URL' => 'http://api.choralys.local']);
+            $this->runProcess(['npm', 'ci', '--offline', '--no-audit', '--no-fund'], $target);
+            $this->runProcess(['npm', 'run', 'build'], $target, ['PUBLIC_API_URL' => 'http://api.choralys.local']);
         }
     }
 
@@ -201,7 +201,7 @@ JS);
             $remote = $this->repositories[$scope];
             file_put_contents($remote.'/native.txt', 'after');
             $this->writeInterfaceManifest($remote, '1.1.0');
-            $this->run(['npm', 'install', '--package-lock-only', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], $remote);
+            $this->runProcess(['npm', 'install', '--package-lock-only', '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], $remote);
             $this->commit($remote);
         }
     }
@@ -222,7 +222,7 @@ JS);
         file_put_contents($directory.'/package.json', json_encode([
             'name' => 'fixture-dependency', 'version' => $version,
         ], JSON_THROW_ON_ERROR));
-        $this->run(['npm', 'pack', '--offline', '--pack-destination', $this->root], $directory);
+        $this->runProcess(['npm', 'pack', '--offline', '--pack-destination', $this->root], $directory);
     }
 
     private function writeInterfaceManifest(string $directory, string $version): void
@@ -238,20 +238,20 @@ JS);
     {
         $directory = $this->root.'/upstream-'.$scope;
         mkdir($directory);
-        $this->run(['git', 'init', '-b', 'dev'], $directory);
+        $this->runProcess(['git', 'init', '-b', 'dev'], $directory);
         $this->repositories[$scope] = $directory;
         return $directory;
     }
 
     private function commit(string $directory): void
     {
-        $this->run(['git', 'add', '.'], $directory);
-        $this->run(['git', '-c', 'user.name=CI', '-c', 'user.email=ci@example.test', 'commit', '-m', 'fixture revision'], $directory);
+        $this->runProcess(['git', 'add', '.'], $directory);
+        $this->runProcess(['git', '-c', 'user.name=CI', '-c', 'user.email=ci@example.test', 'commit', '-m', 'fixture revision'], $directory);
     }
 
     private function query(string $sql): string
     {
-        return trim($this->run(['sqlite3', $this->root.'/test.sqlite', $sql]));
+        return trim($this->runProcess(['sqlite3', $this->root.'/test.sqlite', $sql]));
     }
 
     private function installedVersion(): string
@@ -270,7 +270,7 @@ JS);
         return json_decode((string) file_get_contents($this->root.'/'.$scope.'/node_modules/fixture-dependency/package.json'), true, 512, JSON_THROW_ON_ERROR)['version'];
     }
 
-    private function run(array $command, ?string $cwd = null, array $environment = []): string
+    private function runProcess(array $command, ?string $cwd = null, array $environment = []): string
     {
         $process = new Process($command, $cwd, $environment);
         $process->setTimeout(120);
