@@ -362,3 +362,10 @@ Native Back and Svelte update planning, source application, provenance, project 
 Native filesystem cleanup and Windows Composer/npm resolution report English errors. Path and symlink guards, executable resolution, arguments and filesystem behavior are unchanged; Windows hook regression assertions verify the English refusal diagnostic.
 
 The final native update diagnostic sweep covers unknown components and channels, legacy baseline recovery and symlink refusal during BO domain publication. The regression tests also assert the invalid-channel and symlinked-domain diagnostics without changing the underlying guards.
+
+
+### Intégration actuelle (04/12/2026) / Current integration
+
+FR : la commande globale CLI sans argument et `symsvel:update` utilisent désormais la préparation Back/Svelte mutualisée et `ComposerTransactionRunner`. Le `WorkspaceUpdater` historique n’est plus le service actif. Les sections antérieures décrivent les étapes de conception, pas un deuxième parcours à utiliser. La CI et les CT réels sont requis avant de déclarer ce chantier terminé.
+
+EN: the argument-free CLI and `symsvel:update` now use shared Back/Svelte preparation and `ComposerTransactionRunner`. The historical `WorkspaceUpdater` is no longer the active service. Earlier sections record design history, not an alternative supported workflow. CI and real CT remain required before completion.

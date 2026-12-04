@@ -50,7 +50,6 @@ use SymSvel\Tooling\Module\ModuleBundleMapWriter;
 use SymSvel\Tooling\Command\SymSvelUpdateCommand;
 use SymSvel\Tooling\Command\SymSvelComponentUpdateCommand;
 use SymSvel\Tooling\Command\SymSvelCleanupCommand;
-use SymSvel\Tooling\Update\WorkspaceUpdater;
 use SymSvel\Tooling\Installation\ComponentInstaller;
 use SymSvel\Tooling\Installation\DevDocumentationBuilder;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -61,9 +60,7 @@ final class SymSvelToolingBundle extends AbstractBundle
 {
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
-        if (class_exists(DocumentsBundle::class)) {
-            $container->extension('framework', ['translator' => ['paths' => [dirname(__DIR__).'/translations']]]);
-        }
+        $container->extension('framework', ['translator' => ['paths' => [dirname(__DIR__).'/translations']]]);
     }
 
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
@@ -207,9 +204,6 @@ final class SymSvelToolingBundle extends AbstractBundle
             ->autowire()
             ->autoconfigure()
             ->set(SymSvelSetupFinalizeCommand::class)
-            ->autowire()
-            ->autoconfigure()
-            ->set(WorkspaceUpdater::class)
             ->autowire()
             ->autoconfigure()
             ->set(SymSvelUpdateCommand::class)
