@@ -64,7 +64,7 @@ jobs:
       - name: Install PostgreSQL 17 and MySQL/MariaDB clients
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y curl ca-certificates gnupg default-mysql-client
+          sudo apt-get install -y curl ca-certificates gnupg default-mysql-client sqlite3
           sudo install -d -m 0755 /usr/share/postgresql-common/pgdg
           key_file="$(mktemp)"
           trap 'rm -f "$key_file"' EXIT
@@ -84,6 +84,9 @@ jobs:
           pg_dump --version
           mysql --version
           mysqldump --version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Validate Composer manifest
         run: composer validate --no-check-publish --no-check-lock
       - name: Install dependencies
@@ -106,6 +109,9 @@ jobs:
           chmod 0600 "$HOME/.my.cnf"
       - name: PHPUnit
         env:
+          npm_config_offline: 'true'
+          npm_config_audit: 'false'
+          npm_config_fund: 'false'
           SYMSVEL_CI_POSTGRES_PASSWORD: symsvel_ci_only
         run: |
           export SYMSVEL_TEST_POSTGRES_URL="$(php -r 'echo "postgresql://symsvel_ci:".rawurlencode(getenv("SYMSVEL_CI_POSTGRES_PASSWORD"))."@127.0.0.1:5432/symsvel_rollback_ci";')"
