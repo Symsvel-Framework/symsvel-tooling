@@ -224,18 +224,53 @@ final class DocumentStorageProvisionerTest extends TestCase
         }
     }
 
+    public function testEmptyHandoffRefusesExistingContentAndNeverChangesOwners(): void
+    {
+        if (!function_exists('posix_geteuid') || posix_geteuid() <= 0) {
+            self::assertTrue(true);
+            return;
+        }
+        $provisioner = new DocumentStorageProvisioner();
+        $backend = $this->workspace.'/backend';
+        $paths = $provisioner->emptyLocalHandoffPaths($backend);
+        self::assertCount(4, $paths);
+        $root = $paths[3];
+        self::assertSame([$root.'/public', $root.'/private', $root.'/system', $root], $paths);
+        $uid = posix_geteuid();
+        self::assertSame($root, $provisioner->prepareQualifiedLocalEnvironment($backend, '', $uid)['STORAGE_ROOT']);
+        file_put_contents($root.'/private/keep.txt', 'preserved');
+        try {
+            $provisioner->emptyLocalHandoffPaths($backend);
+            self::fail('Nonempty volume must never be transferred.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('documents.provision.nonempty_handoff', $error->getMessage());
+        }
+        self::assertSame('preserved', file_get_contents($root.'/private/keep.txt'));
+        foreach ($paths as $path) {
+            self::assertSame($uid, fileowner($path));
+        }
+    }
+
     public function testSetupErrorCataloguesHaveExactKeyParity(): void
     {
         $directory = dirname(__DIR__, 2).'/translations';
         $expected = [
+            'documents.provision.authorization_failed',
+            'documents.provision.authorization_required',
             'documents.provision.create_failed',
             'documents.provision.identity_mismatch',
             'documents.provision.invalid_backend',
             'documents.provision.invalid_public_url',
+            'documents.provision.local_setup_failed',
+            'documents.provision.local_setup_incompatible',
+            'documents.provision.local_setup_ready',
+            'documents.provision.nonempty_handoff',
             'documents.provision.probe_cleanup_failed',
             'documents.provision.probe_failed',
+            'documents.provision.setup_required',
             'documents.provision.unsafe_path',
             'documents.provision.unsafe_permissions',
+            'documents.provision.writer_probe_failed',
         ];
         foreach (['en', 'fr'] as $locale) {
             $source = (string) file_get_contents($directory.'/documents_provision.'.$locale.'.yaml');

@@ -129,6 +129,8 @@ jobs:
           fi
           bash tests/Fixtures/check-document-storage-owner.sh
 
+      - name: Qualify automatic local document ownership handoff
+        run: bash tests/Fixtures/check-local-document-storage.sh
       - name: Qualify recovery locks with distinct Linux identities
         run: bash tests/Fixtures/check-document-recovery-locks.sh
 
@@ -228,6 +230,8 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: Verify native document storage volume
         run: php vendor/bin/phpunit tests/Installation/DocumentStorageProvisionerTest.php --display-skipped --fail-on-warning
+      - name: Qualify automatic local document ownership handoff on macOS
+        run: bash tests/Fixtures/check-local-document-storage.sh
       - name: Verify native maintenance state on macOS
         run: php vendor/bin/phpunit tests/Installation/TechnicalMaintenanceStateTest.php --display-warnings --fail-on-warning
       - name: Verify deferred cleanup on native macOS filesystem

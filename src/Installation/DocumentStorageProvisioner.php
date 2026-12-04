@@ -20,6 +20,34 @@ final class DocumentStorageProvisioner
      */
     public function prepareEnvironment(string $backend, string $publicUrl, bool $production): array
     {
+        $publicUrl = $this->normalizePublicUrl($publicUrl, $production);
+        $result = $this->provision($backend);
+        $this->qualifyVolume($result['root']);
+        return [
+            'STORAGE_ROOT' => str_replace(DIRECTORY_SEPARATOR, '/', $result['root']),
+            'STORAGE_PUBLIC_URL' => $publicUrl,
+        ];
+    }
+
+    /**
+     * The CLI has already probed this volume under the selected HTTP account.
+     * The local wizard only verifies metadata and publishes configuration.
+     * Never attempt a write as the developer account here.
+     *
+     * @return array{STORAGE_ROOT: string, STORAGE_PUBLIC_URL: string}
+     */
+    public function prepareQualifiedLocalEnvironment(string $backend, string $publicUrl, int $uid): array
+    {
+        $publicUrl = $this->normalizePublicUrl($publicUrl, false);
+        $this->assertExpectedPosixWriter($backend, $uid);
+        return [
+            'STORAGE_ROOT' => str_replace(DIRECTORY_SEPARATOR, '/', dirname(realpath($backend)).DIRECTORY_SEPARATOR.'storage'),
+            'STORAGE_PUBLIC_URL' => $publicUrl,
+        ];
+    }
+
+    private function normalizePublicUrl(string $publicUrl, bool $production): string
+    {
         $publicUrl = trim($publicUrl);
         if ('' !== $publicUrl) {
             $parts = parse_url($publicUrl);
@@ -38,12 +66,41 @@ final class DocumentStorageProvisioner
             $publicUrl = rtrim($publicUrl, '/');
         }
 
-        $result = $this->provision($backend);
-        $this->qualifyVolume($result['root']);
-        return [
-            'STORAGE_ROOT' => str_replace(DIRECTORY_SEPARATOR, '/', $result['root']),
-            'STORAGE_PUBLIC_URL' => $publicUrl,
-        ];
+        return $publicUrl;
+    }
+
+    /**
+     * Return only the four native directories, children first. A transfer is
+     * allowed only from the current non-root owner of an entirely empty volume.
+     * No ownership changes, privilege escalation or recursive walk here.
+     *
+     * @return list<string>
+     */
+    public function emptyLocalHandoffPaths(string $backend): array
+    {
+        if (!function_exists('posix_geteuid') || posix_geteuid() <= 0) {
+            throw new \RuntimeException('documents.provision.identity_mismatch');
+        }
+        $canonical = realpath($backend);
+        if ($canonical === false || is_link($backend) || !is_dir($canonical) || basename($canonical) !== 'backend') {
+            throw new \RuntimeException('documents.provision.invalid_backend');
+        }
+        $root = dirname($canonical).DIRECTORY_SEPARATOR.'storage';
+        clearstatcache(true, $root);
+        if (!file_exists($root) && !is_link($root)) {
+            $this->provision($backend);
+        }
+        $this->assertDirectoryIdentity($root, posix_geteuid(), true);
+        $children = array_map(static fn (string $space): string => $root.DIRECTORY_SEPARATOR.$space, ['public', 'private', 'system']);
+        if (@scandir($root) !== ['.', '..', 'private', 'public', 'system']) {
+            throw new \RuntimeException('documents.provision.nonempty_handoff');
+        }
+        foreach ($children as $directory) {
+            if (@scandir($directory) !== ['.', '..']) {
+                throw new \RuntimeException('documents.provision.nonempty_handoff');
+            }
+        }
+        return [...$children, $root];
     }
 
     /** @return array{root: string, created: list<string>} */
