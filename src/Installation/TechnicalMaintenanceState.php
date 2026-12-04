@@ -10,6 +10,54 @@ namespace SymSvel\Tooling\Installation;
  */
 final class TechnicalMaintenanceState
 {
+    /**
+     * Bootstrap the two permanent native locks before the local Setup opens.
+     * Existing inodes are read only: never replace, truncate or chmod them.
+     */
+    public function initializeLocks(string $workspace): void
+    {
+        $root = realpath($workspace);
+        if ($root === false) {
+            throw new \RuntimeException('documents.recovery.transition_lock_unsafe');
+        }
+        $directory = $root.'/.symsvel';
+        if (is_link($directory) || !is_dir($directory) || !is_readable($directory)) {
+            throw new \RuntimeException('documents.recovery.transition_lock_unsafe');
+        }
+        $paths = [
+            $directory.'/maintenance-state.lock' => 'transition',
+            $directory.'/maintenance-requests.lock' => 'request',
+        ];
+        // Reject unsafe existing nodes before creating any missing lock.
+        foreach ($paths as $path => $kind) {
+            clearstatcache(true, $path);
+            if (is_link($path) || (file_exists($path) && !is_file($path))) {
+                throw new \RuntimeException('documents.recovery.'.$kind.'_lock_unsafe');
+            }
+        }
+        foreach ($paths as $path => $kind) {
+            $lock = @fopen($path, 'rb');
+            if ($lock === false && !file_exists($path) && !is_link($path)) {
+                $lock = @fopen($path, 'x+b');
+                if ($lock !== false) {
+                    // Only the exclusively created inode is initialized.
+                    $ok = @chmod($path, 0644);
+                    fclose($lock);
+                    if (!$ok) {
+                        throw new \RuntimeException('documents.recovery.'.$kind.'_lock_unreadable');
+                    }
+                    $lock = @fopen($path, 'rb');
+                } elseif (!is_link($path) && is_file($path)) {
+                    $lock = @fopen($path, 'rb');
+                }
+            }
+            if ($lock === false) {
+                throw new \RuntimeException('documents.recovery.'.$kind.'_lock_unreadable');
+            }
+            fclose($lock);
+        }
+    }
+
     public function enter(string $workspace, string $revision): void
     {
         $this->validateRevision($revision);

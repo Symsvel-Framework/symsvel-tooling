@@ -84,3 +84,9 @@ EN: with Users and Documents installed and the avatar recovery primitive availab
 FR : le démontage de la fixture SQLite combinée respecte les dépendances : les tables d'intentions et de liaison Users, puis la table des comptes, sont supprimées avant la clôture native de la fixture Documents. Les contraintes étrangères restent actives ; le dernier avatar indépendant est conservé jusqu'à la fin des assertions. Correction exclusivement CI, sans changement runtime.
 
 EN: combined SQLite fixture teardown respects dependencies: Users intent and relationship tables, then the account table, are dropped before native Documents fixture cleanup. Foreign keys remain enabled; the last unrelated avatar is retained until assertions finish. CI-only correction, no runtime changes.
+
+## Initialisation locale des verrous / Local lock bootstrap
+
+FR : WorkspaceInitializer initialise les deux verrous permanents du workspace avant l'ouverture du wizard local, même sans livraison préalable. Les nouveaux fichiers sont créés exclusivement en 0644 ; les inodes existants ne sont ni remplacés, ni tronqués, ni chmodés. Un chemin de verrou dangereux est refusé. Aucun marqueur de maintenance n'est créé. La qualification effective des deux identités et du verrou HTTP reste nécessaire ; la récupération ne crée toujours pas de verrou de requêtes manquant.
+
+EN: WorkspaceInitializer initializes both permanent workspace locks before opening the local wizard, even before any delivery. New files are exclusively created with mode 0644; existing inodes are never replaced, truncated or chmodded. Unsafe lock paths are refused. No maintenance marker is created. Effective qualification of both identities and the HTTP gate remains necessary; recovery still does not create a missing request lock.

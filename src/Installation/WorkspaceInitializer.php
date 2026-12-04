@@ -8,6 +8,7 @@ final class WorkspaceInitializer
     public function initialize(string $root): void
     {
         (new SetupState())->initialize($root);
+        (new TechnicalMaintenanceState())->initializeLocks($root);
         $docs = $root.'/dev-doc';
         $adminDocs = $root.'/admin-doc';
         $userDocs = $root.'/user-doc';

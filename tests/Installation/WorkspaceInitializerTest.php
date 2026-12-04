@@ -15,6 +15,18 @@ final class WorkspaceInitializerTest extends TestCase
         try {
             $initializer = new WorkspaceInitializer();
             $initializer->initialize($root);
+            $locks = [];
+            foreach (['maintenance-state.lock', 'maintenance-requests.lock'] as $name) {
+                $path = $root.'/.symsvel/'.$name;
+                self::assertFileExists($path);
+                self::assertSame('', file_get_contents($path));
+                clearstatcache(true, $path);
+                if (PHP_OS_FAMILY !== 'Windows') {
+                    self::assertSame(0644, fileperms($path) & 0777);
+                }
+                $locks[$path] = fileinode($path);
+            }
+            self::assertFileDoesNotExist($root.'/.symsvel/maintenance.json');
             self::assertDirectoryExists($root.'/dev-doc/docs');
             self::assertDirectoryExists($root.'/admin-doc/docs');
             self::assertDirectoryExists($root.'/user-doc/docs');
@@ -41,8 +53,32 @@ final class WorkspaceInitializerTest extends TestCase
             self::assertSame('# Personnalisation', file_get_contents($root.'/admin-doc/docs/index.md'));
             self::assertStringContainsString('/site/', (string) file_get_contents($root.'/user-doc/.gitignore'));
             self::assertSame($token, file_get_contents($tokenPath));
+            foreach ($locks as $path => $inode) {
+                clearstatcache(true, $path);
+                self::assertSame($inode, fileinode($path));
+                self::assertSame('', file_get_contents($path));
+            }
         } finally {
             (new \Symfony\Component\Process\Process(['rm', '-rf', '--', $root]))->run();
+        }
+    }
+
+    public function testUnsafeExistingLockIsRefusedBeforeOtherLockIsCreated(): void
+    {
+        $root = sys_get_temp_dir().'/symsvel-locks-'.bin2hex(random_bytes(6));
+        mkdir($root.'/.symsvel/maintenance-requests.lock', 0777, true);
+        try {
+            (new WorkspaceInitializer())->initialize($root);
+            self::fail('Unsafe existing lock must be refused.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('documents.recovery.request_lock_unsafe', $error->getMessage());
+            self::assertDirectoryExists($root.'/.symsvel/maintenance-requests.lock');
+            self::assertFileDoesNotExist($root.'/.symsvel/maintenance-state.lock');
+        } finally {
+            unlink($root.'/.symsvel/setup.json');
+            rmdir($root.'/.symsvel/maintenance-requests.lock');
+            rmdir($root.'/.symsvel');
+            rmdir($root);
         }
     }
 }
