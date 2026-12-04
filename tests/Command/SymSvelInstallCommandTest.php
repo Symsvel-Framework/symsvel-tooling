@@ -115,10 +115,11 @@ final class SymSvelInstallCommandTest extends TestCase
             self::assertFileExists($projectDir.'/dev-doc/site/index.html');
         } finally {
             (new \Symfony\Component\Process\Process(['rm', '-rf', '--', $projectDir.'/dev-doc', $projectDir.'/admin-doc', $projectDir.'/user-doc', $projectDir.'/secrets']))->run();
-            // Workspace bootstrap creates persistent setup state and a one-time token.
-            // Remove both test-owned artifacts before deleting the temporary workspace.
+            // Remove only test-owned bootstrap artifacts before deleting the temporary workspace.
             @unlink($projectDir.'/.symsvel/setup-token');
             @unlink($projectDir.'/.symsvel/setup.json');
+            unlink($projectDir.'/.symsvel/maintenance-state.lock');
+            unlink($projectDir.'/.symsvel/maintenance-requests.lock');
             @rmdir($projectDir.'/.symsvel');
             unlink($projectDir.'/bo/keep.txt');
             rmdir($projectDir.'/bo');
