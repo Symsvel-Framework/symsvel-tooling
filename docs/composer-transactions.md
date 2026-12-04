@@ -192,3 +192,10 @@ EN: `RealWorkspaceUpdateTest` uses real processes, independent local Git reposit
 
 
 FR : le helper de processus de `RealWorkspaceUpdateTest` se nomme `runProcess`, pour ne pas redéfinir la méthode finale `TestCase::run()` de PHPUnit 13. EN: the process helper is named `runProcess` to avoid overriding PHPUnit 13's final `TestCase::run()` method.
+
+
+## Qualification des vrais hôtes SvelteKit / Real SvelteKit host qualification
+
+FR : le job `real-svelte-update` utilise les révisions qualifiées BO `06956fd`, App `0b11b91`, Front `4b438a1` et Documents `48e9fe4` (SHA complets dans la CI). Il monte un workspace temporaire et un package Composer local limité aux vrais fichiers Svelte de Documents, appelle le synchroniseur natif, exécute les vrais `npm ci` et builds Vite via la transaction globale et vérifie les assets statiques, l’origine API compilée, les dictionnaires FR/EN et la conservation des fichiers locaux. Une seconde passe force une modification native BO puis un échec App et compare les trois builds octet par octet. Node 24 suit la CI des hôtes. Le backend fixture n’exécute pas Symfony ni les migrations réelles : CT Choralys reste indispensable pour les API et la maintenance.
+
+EN: `real-svelte-update` uses qualified BO `06956fd`, App `0b11b91`, Front `4b438a1` and Documents `48e9fe4` revisions (full SHAs in CI). It assembles a temporary workspace with a local Composer package containing the actual Documents Svelte sources, invokes the native synchronizer, runs real `npm ci` and Vite builds through the global transaction and verifies static assets, compiled API origin, EN/FR dictionaries and preservation of local files. A second pass introduces a BO native change followed by an App build failure and compares all three builds byte for byte. Node 24 matches host CI. The fixture backend does not execute Symfony or actual migrations: Choralys CT is still required for APIs and maintenance.

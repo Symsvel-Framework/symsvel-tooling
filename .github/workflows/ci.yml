@@ -259,3 +259,52 @@ jobs:
             git clone --depth 1 --branch dev "https://github.com/Symsvel-Framework/symsvel-module-$module.git" "$root/modules/$module"
           done
           php tests/Fixtures/check-native-dictionary-parity.php "$root"
+
+  real-svelte-update:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, sodium
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-bo
+          ref: 06956fdfd3932fe2a03d6714349ff3bc0990c7a0
+          path: .qualified-bo
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-app
+          ref: 0b11b915d1fd3ebf87b9237e02aca0c4a2c92960
+          path: .qualified-app
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-front
+          ref: 4b438a10ca31469ac0864d9c6c63bc310d113401
+          path: .qualified-front
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: 48e9fe4ca4337b8ae9d84811fc35827d95a599d7
+          path: .qualified-documents
+          persist-credentials: false
+      - name: Qualify real static interface assembly and late build rollback
+        env:
+          npm_config_audit: 'false'
+          npm_config_fund: 'false'
+        run: php tests/Fixtures/qualify-real-svelte-update.php .qualified-bo .qualified-app .qualified-front .qualified-documents
