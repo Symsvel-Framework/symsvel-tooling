@@ -52,6 +52,13 @@ if ($dev && $operation === 'require' && isset($args[0]) && !str_contains($args[0
 $backend = getcwd();
 require_once $backend.'/vendor/autoload.php';
 try {
+    if ($operation === 'update' && $args === [] && !$bootstrap && !$dev) {
+        (new \SymSvel\Tooling\Update\BackendNativeUpdater())->updateWorkspace(
+            $backend,
+            static function (string $output): void { echo $output; },
+        );
+        exit(0);
+    }
     (new \SymSvel\Tooling\Composer\ComposerTransactionRunner())->run(
         $backend,
         array_merge([$operation], $args),
