@@ -14,3 +14,4 @@ documents.provision.writer_probe_failed: 'Le compte HTTP sélectionné n’a pas
 documents.provision.local_setup_incompatible: 'Back ne prend pas encore en charge le stockage documentaire local qualifié. Actualisez le projet sur son canal avant de reprendre le Setup.'
 documents.provision.local_setup_failed: 'La préparation du stockage documentaire a échoué. Vérifiez les diagnostics du terminal puis relancez symsvel setup.'
 documents.provision.local_setup_ready: 'Le stockage documentaire est prêt sous le compte écrivain sélectionné.'
+documents.provision.reader_access_failed: 'Impossible d’accorder la lecture seule des documents au compte de développement local. Relancez le Setup local après vérification de la prise en charge des ACL du volume.'
