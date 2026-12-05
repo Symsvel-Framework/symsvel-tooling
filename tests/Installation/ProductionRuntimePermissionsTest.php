@@ -30,7 +30,7 @@ final class ProductionRuntimePermissionsTest extends TestCase
             $fs->dumpFile($backend.'/var/log/prod.log', 'diagnostic');
             $runtime->qualify($backend);
             self::assertSame('diagnostic', file_get_contents($backend.'/var/log/prod.log'));
-            self::assertSame(['prod.log'], array_keys(iterator_to_array(new \FilesystemIterator($backend.'/var/log', \FilesystemIterator::KEY_AS_FILENAME))));
+            self::assertSame(['prod.log'], array_keys(iterator_to_array(new \FilesystemIterator($backend.'/var/log', \FilesystemIterator::KEY_AS_FILENAME | \FilesystemIterator::SKIP_DOTS))));
         } finally {
             $fs->remove($backend);
         }
