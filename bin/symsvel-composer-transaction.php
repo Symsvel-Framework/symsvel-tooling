@@ -36,9 +36,13 @@ if ($operation !== 'update' && ($args === [] || str_starts_with($args[0], '-')))
 }
 $dev = false;
 $bootstrap = false;
+$optionalBootstrap = false;
 foreach ($args as $index => $argument) {
     if ($argument === '--bootstrap') {
         $bootstrap = true;
+        unset($args[$index]);
+    } elseif ($argument === '--bootstrap-optional') {
+        $optionalBootstrap = true;
         unset($args[$index]);
     } elseif ($argument === '--dev') {
         $dev = true;
@@ -52,7 +56,10 @@ if ($dev && $operation === 'require' && isset($args[0]) && !str_contains($args[0
 $backend = getcwd();
 require_once $backend.'/vendor/autoload.php';
 try {
-    if ($operation === 'update' && $args === [] && !$bootstrap && !$dev) {
+    if ($optionalBootstrap && $dev) {
+        throw \SymSvel\Tooling\Composer\OptionalBootstrapGuard::error('operation');
+    }
+    if ($operation === 'update' && $args === [] && !$bootstrap && !$optionalBootstrap && !$dev) {
         (new \SymSvel\Tooling\Update\BackendNativeUpdater())->updateWorkspace(
             $backend,
             static function (string $output): void { echo $output; },
@@ -64,6 +71,7 @@ try {
         array_merge([$operation], $args),
         static function (string $output): void { echo $output; },
         bootstrap: $bootstrap,
+        optionalBootstrap: $optionalBootstrap,
     );
 } catch (Throwable $error) {
     fwrite(STDERR, "[symsvel] ".$error->getMessage().PHP_EOL);

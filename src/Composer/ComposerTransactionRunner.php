@@ -45,10 +45,13 @@ final class ComposerTransactionRunner
      * @param null|callable(string):void $progress
      * @param null|array<string, array{revision: string, incoming: array<string, string>, baseline: array<string, string>, plan: array{add: list<string>, replace: list<string>, delete: list<string>, conflicts: list<string>}, upstream: string}> $interfaceUpdates Prepared native plans; null preserves Composer-only behavior.
      */
-    public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null, ?array $interfaceUpdates = null): void
+    public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null, ?array $interfaceUpdates = null, bool $optionalBootstrap = false): void
     {
         if (!in_array($arguments[0] ?? '', ['require', 'update', 'remove'], true)) {
             throw new \InvalidArgumentException('Unsupported Composer operation.');
+        }
+        if ($optionalBootstrap && ($bootstrap || $arguments[0] !== 'require' || count($arguments) < 2)) {
+            throw OptionalBootstrapGuard::error('operation');
         }
         if ($bootstrap && ($arguments[0] !== 'require' || count($arguments) < 2)) {
             throw new \InvalidArgumentException('Bootstrap is restricted to native module installation.');
@@ -60,16 +63,17 @@ final class ComposerTransactionRunner
             }
         }
         $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
-        if ($backUpdate !== null && ($bootstrap || $arguments[0] !== 'update' || $backUpdate->backend !== $backend)) {
+        if ($backUpdate !== null && ($bootstrap || $optionalBootstrap || $arguments[0] !== 'update' || $backUpdate->backend !== $backend)) {
             throw new \InvalidArgumentException('Native Back plan incompatible with transaction.');
         }
-        if ($interfaceUpdates !== null && ($bootstrap || $arguments[0] !== 'update')) {
+        if ($interfaceUpdates !== null && ($bootstrap || $optionalBootstrap || $arguments[0] !== 'update')) {
             throw new \InvalidArgumentException('Native interface plans incompatible with transaction.');
         }
         if ($arguments[0] === 'remove') {
             $this->preventNativeModuleRemoval($backend, $arguments);
         }
-        if ($bootstrap) {
+        $optionalGuard = null;
+        if ($bootstrap || $optionalBootstrap) {
             if (!$this->isUnconfiguredWorkspace($backend)) {
                 throw new \RuntimeException('Bootstrap forbidden outside pending initial setup.');
             }
@@ -86,6 +90,7 @@ final class ComposerTransactionRunner
             if (!is_array($componentModules)) {
                 throw new \RuntimeException('Invalid native component modules.');
             }
+            $allNative = $allowed;
             foreach ($componentModules as $component => $packages) {
                 if (!is_string($component) || !in_array($component, ['bo', 'app', 'front'], true)
                     || !is_array($packages) || !array_is_list($packages)) {
@@ -96,6 +101,7 @@ final class ComposerTransactionRunner
                         throw new \RuntimeException('Invalid native component package.');
                     }
                 }
+                array_push($allNative, ...$packages);
                 if (is_dir(dirname($backend).'/'.$component)) {
                     array_push($allowed, ...$packages);
                 }
@@ -104,13 +110,18 @@ final class ComposerTransactionRunner
             if ($packages === []) {
                 throw new \RuntimeException('Bootstrap without native modules.');
             }
-            foreach ($packages as $requested) {
-                if (!is_string($requested) || str_starts_with($requested, '-')) {
-                    throw new \RuntimeException('Bootstrap: only native module constraints are allowed.');
-                }
-                $package = explode(':', $requested, 2)[0];
-                if (!in_array($package, $allowed, true)) {
-                    throw new \RuntimeException('Bootstrap forbidden for non-native module: '.$package);
+            if ($optionalBootstrap) {
+                $optionalGuard = new OptionalBootstrapGuard($backend, $allowed, array_values(array_diff($allNative, $allowed)));
+                $optionalGuard->before($packages);
+            } else {
+                foreach ($packages as $requested) {
+                    if (!is_string($requested) || str_starts_with($requested, '-')) {
+                        throw new \RuntimeException('Bootstrap: only native module constraints are allowed.');
+                    }
+                    $package = explode(':', $requested, 2)[0];
+                    if (!in_array($package, $allowed, true)) {
+                        throw new \RuntimeException('Bootstrap forbidden for non-native module: '.$package);
+                    }
                 }
             }
         }
@@ -185,6 +196,9 @@ final class ComposerTransactionRunner
             $deferScripts = is_file($backend.'/bin/console');
             $composerArguments = array_merge(['composer'], $arguments, $deferScripts ? ['--no-scripts'] : []);
             $this->execute($composerArguments, $backend, $progress);
+            // Verify resolved optional packages and native preservation before
+            // any application post-update script or Symfony module sync.
+            $optionalGuard?->after();
             if ($deferScripts) {
                 (new ComposerInterfaceHookPublisher())->publish($backend);
                 // Pure PHP metadata writers: never boot Symfony with stale module paths.
@@ -201,7 +215,7 @@ final class ComposerTransactionRunner
             if (is_file($backend.'/bin/console')) {
                 $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:module:sync', '--source=composer', '--no-interaction'], $backend, $progress);
             }
-            $this->applyComposerMigrations($backend, $databaseUrl, $progress, $bootstrap);
+            $this->applyComposerMigrations($backend, $databaseUrl, $progress, $bootstrap || $optionalBootstrap);
             if ($databaseUrl !== null && is_file($backend.'/vendor/symsvel-framework/module-settings/back/src/SettingsBundle.php')) {
                 $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:settings:sync', '--no-interaction'], $backend, $progress);
             }
