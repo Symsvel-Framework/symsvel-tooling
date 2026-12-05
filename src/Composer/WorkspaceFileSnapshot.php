@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Composer;
 
 use SymSvel\Tooling\Filesystem\LocalMetadata;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Restore source files across the workspace after a failed Composer operation.
- * Runtime dependencies and database state are deliberately outside this scope.
+ * Runtime dependencies, generated caches, logs and database state are deliberately outside this scope.
  */
 final class WorkspaceFileSnapshot
 {
@@ -179,7 +180,10 @@ final class WorkspaceFileSnapshot
             $directories = $this->scanDirectories($root);
             uksort($directories, static fn (string $a, string $b): int => substr_count($b, '/') <=> substr_count($a, '/'));
             foreach ($directories as $relative => $directory) {
-                if (isset($this->directories[$component.'/'.$relative])) {
+                if (isset($this->directories[$component.'/'.$relative])
+                    || ($component === 'backend' && $relative === 'var'
+                        && (file_exists($root.'/var/cache') || is_link($root.'/var/cache')
+                            || file_exists($root.'/var/log') || is_link($root.'/var/log')))) {
                     continue;
                 }
                 // A desktop metadata file must not prevent removal of a directory
@@ -194,6 +198,20 @@ final class WorkspaceFileSnapshot
             }
         }
         $this->verifyRestoration();
+        if (in_array($this->backend, $this->roots, true)) {
+            // Compiled PHP from the failed dependency set must not survive rollback.
+            // Keep the cache root and its inherited ACLs; never rewind logs.
+            $cache = $this->backend.'/var/cache';
+            if (is_link($this->backend.'/var') || is_link($cache) || (file_exists($cache) && !is_dir($cache))) {
+                throw new \RuntimeException('Rollback blocked: untrusted symlinked directory: '.$cache);
+            }
+            if (is_dir($cache)) {
+                $filesystem = new Filesystem();
+                foreach (new \FilesystemIterator($cache, \FilesystemIterator::SKIP_DOTS) as $entry) {
+                    $filesystem->remove($entry->getPathname());
+                }
+            }
+        }
     }
 
     /** Verify every restored source and reject files left behind by rollback. */
@@ -254,11 +272,22 @@ final class WorkspaceFileSnapshot
         return 'file:'.$hash.':'.(fileperms($path) & 0777);
     }
 
+    /** Match only the two runtime roots, not other var data or interface paths. */
+    public static function isBackendRuntimePath(string $relative): bool
+    {
+        return in_array($relative, ['var/cache', 'var/log'], true)
+            || str_starts_with($relative, 'var/cache/') || str_starts_with($relative, 'var/log/');
+    }
+
     /** @return array<string, string> */
     private function scanDirectories(string $root): array
     {
         $directory = new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS);
-        $filtered = new \RecursiveCallbackFilterIterator($directory, static function (\SplFileInfo $entry) use ($root): bool {
+        $filtered = new \RecursiveCallbackFilterIterator($directory, function (\SplFileInfo $entry) use ($root): bool {
+            $relative = str_replace(DIRECTORY_SEPARATOR, '/', substr($entry->getPathname(), strlen($root) + 1));
+            if ($root === $this->backend && self::isBackendRuntimePath($relative)) {
+                return false;
+            }
             if ($entry->isDir() && !$entry->isLink()) {
                 return !in_array($entry->getFilename(), ['node_modules', '.git', '.svelte-kit', '.next', 'build', 'dist', '.cache'], true)
                     && !($entry->getFilename() === 'vendor' && str_replace(DIRECTORY_SEPARATOR, '/', $entry->getPath()) === str_replace(DIRECTORY_SEPARATOR, '/', $root))
@@ -279,7 +308,11 @@ final class WorkspaceFileSnapshot
     private function scan(string $root): array
     {
         $directory = new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS);
-        $filtered = new \RecursiveCallbackFilterIterator($directory, static function (\SplFileInfo $entry) use ($root): bool {
+        $filtered = new \RecursiveCallbackFilterIterator($directory, function (\SplFileInfo $entry) use ($root): bool {
+            $relative = str_replace(DIRECTORY_SEPARATOR, '/', substr($entry->getPathname(), strlen($root) + 1));
+            if ($root === $this->backend && self::isBackendRuntimePath($relative)) {
+                return false;
+            }
             if ($entry->isDir() && !$entry->isLink()) {
                 return !in_array($entry->getFilename(), ['node_modules', '.git', '.svelte-kit', '.next', 'build', 'dist', '.cache'], true)
                     && !($entry->getFilename() === 'vendor' && str_replace(DIRECTORY_SEPARATOR, '/', $entry->getPath()) === str_replace(DIRECTORY_SEPARATOR, '/', $root))

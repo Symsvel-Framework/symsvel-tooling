@@ -660,7 +660,7 @@ final class ComposerTransactionRunner
             if (!is_dir($directory)) {
                 continue;
             }
-            foreach ($this->projectFiles($directory) as $path => $fingerprint) {
+            foreach ($this->projectFiles($directory, $component === 'backend') as $path => $fingerprint) {
                 $files[$component.'/'.$path] = $fingerprint;
             }
         }
@@ -669,7 +669,7 @@ final class ComposerTransactionRunner
     }
 
     /** @return array<string, string> */
-    private function projectFiles(string $backend): array
+    private function projectFiles(string $backend, bool $isBackend): array
     {
         $files = [];
         // Prune dependency and transaction directories before traversal, not after.
@@ -677,7 +677,11 @@ final class ComposerTransactionRunner
         $directory = new \RecursiveDirectoryIterator($backend, \FilesystemIterator::SKIP_DOTS);
         $filtered = new \RecursiveCallbackFilterIterator(
             $directory,
-            static function (\SplFileInfo $entry) use ($backend): bool {
+            static function (\SplFileInfo $entry) use ($backend, $isBackend): bool {
+                $relative = str_replace(DIRECTORY_SEPARATOR, '/', substr($entry->getPathname(), strlen($backend) + 1));
+                if ($isBackend && WorkspaceFileSnapshot::isBackendRuntimePath($relative)) {
+                    return false;
+                }
                 if ($entry->isDir() && !$entry->isLink()) {
                     return !in_array($entry->getFilename(), ['node_modules', '.git', '.svelte-kit', '.next', 'build', 'dist', '.cache'], true)
                     && !($entry->getFilename() === 'vendor' && str_replace(DIRECTORY_SEPARATOR, '/', $entry->getPath()) === str_replace(DIRECTORY_SEPARATOR, '/', $backend))
