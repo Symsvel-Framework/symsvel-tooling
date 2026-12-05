@@ -267,6 +267,7 @@ final class DocumentStorageProvisionerTest extends TestCase
             'documents.provision.nonempty_handoff',
             'documents.provision.probe_cleanup_failed',
             'documents.provision.probe_failed',
+            'documents.provision.reader_access_failed',
             'documents.provision.setup_required',
             'documents.provision.unsafe_path',
             'documents.provision.unsafe_permissions',
