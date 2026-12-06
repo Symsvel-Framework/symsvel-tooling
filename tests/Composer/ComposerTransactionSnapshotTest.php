@@ -53,7 +53,7 @@ final class ComposerTransactionSnapshotTest extends TestCase
             $snapshot->restoreManifests($backend, $transaction);
             self::fail('Symlinked transaction metadata must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('absent ou symbolique', $error->getMessage());
+            self::assertStringContainsString('Transaction manifest missing or symlinked.', $error->getMessage());
             self::assertSame('{"external":true}', file_get_contents($outside));
         } finally {
             unlink($transaction.'/manifest.json');
@@ -80,7 +80,7 @@ final class ComposerTransactionSnapshotTest extends TestCase
                 (new ComposerTransactionSnapshot())->begin($backend);
                 self::fail('Symbolic Composer manifest must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('symbolique refusé', $error->getMessage());
+                self::assertStringContainsString('Symlink refused', $error->getMessage());
             }
             self::assertDirectoryDoesNotExist($backend.'/.symsvel');
         } finally {
@@ -103,7 +103,7 @@ final class ComposerTransactionSnapshotTest extends TestCase
                 (new ComposerTransactionSnapshot())->begin($backend);
                 self::fail('Symbolic checkpoint root must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('symbolique refusé', $error->getMessage());
+                self::assertStringContainsString('Symlink refused', $error->getMessage());
             }
             self::assertSame([], array_diff(scandir($root.'/other'), ['.', '..']));
         } finally {

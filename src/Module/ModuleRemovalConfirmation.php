@@ -29,11 +29,11 @@ final class ModuleRemovalConfirmation
         foreach ($files as $relative) {
             $path = rtrim($workspace, '/').'/'.$relative;
             if (is_link($path) || !is_file($path)) {
-                throw new \DomainException('Fichier de module absent ou symbolique : '.$relative);
+                throw new \DomainException('Missing or symlinked module file: '.$relative);
             }
             $digest = hash_file('sha256', $path);
             if (!is_string($digest)) {
-                throw new \RuntimeException('Empreinte du fichier indisponible : '.$relative);
+                throw new \RuntimeException('File fingerprint unavailable: '.$relative);
             }
             $digests[$relative] = $digest;
         }
@@ -54,7 +54,7 @@ final class ModuleRemovalConfirmation
     {
         if (!preg_match('/^[a-f0-9]{64}$/D', $expected)
             || !hash_equals($this->fingerprint($workspace, $plan), $expected)) {
-            throw new \DomainException('Confirmation de désinstallation périmée ou invalide.');
+            throw new \DomainException('Removal confirmation expired or invalid.');
         }
     }
 }

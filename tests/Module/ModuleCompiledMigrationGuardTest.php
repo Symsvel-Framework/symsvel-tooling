@@ -36,14 +36,14 @@ final class ModuleCompiledMigrationGuardTest extends TestCase
     public function testMissingCompiledMigrationIsRejected(): void
     {
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('absente ou invalide');
+        $this->expectExceptionMessage('Compiled Doctrine migration missing or invalid');
         (new ModuleCompiledMigrationGuard())->assertAvailable($this->root, ['DoctrineMigrations\\Version202610270001']);
     }
 
     public function testInvalidVersionIsRejected(): void
     {
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('invalide');
+        $this->expectExceptionMessage('Invalid compiled Doctrine version');
         (new ModuleCompiledMigrationGuard())->assertAvailable($this->root, ['Other\\Version202610270001']);
     }
 
@@ -67,7 +67,7 @@ final class ModuleCompiledMigrationGuardTest extends TestCase
         symlink($this->root.'/real', $this->root.'/migrations');
         try {
             $this->expectException(\DomainException::class);
-            $this->expectExceptionMessage('symbolique');
+            $this->expectExceptionMessage('Symlinked compiled Doctrine directory refused');
             (new ModuleCompiledMigrationGuard())->assertAvailable($this->root, []);
         } finally {
             unlink($this->root.'/migrations');

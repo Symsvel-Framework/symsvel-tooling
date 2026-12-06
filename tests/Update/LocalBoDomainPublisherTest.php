@@ -94,6 +94,7 @@ final class LocalBoDomainPublisherTest extends TestCase
     {
         symlink($this->backend.'/.env.local', $this->workspace.'/.symsvel/project.json');
         $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('BO domain publication: symlink refused');
         (new LocalBoDomainPublisher())->publish($this->backend);
     }
 }

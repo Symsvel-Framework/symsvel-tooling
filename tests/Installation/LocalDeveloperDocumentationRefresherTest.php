@@ -37,7 +37,7 @@ final class LocalDeveloperDocumentationRefresherTest extends TestCase
             }
             self::assertSame([$workspace, $workspace, $workspace], $calls);
             self::assertCount(3, $messages);
-            self::assertStringContainsString('actualisée', $messages[0]);
+            self::assertStringContainsString('updated', $messages[0]);
 
             // Initial bootstrap is handled by one explicit post-install build.
             putenv('SYMSVEL_DEFER_BUILDS=1');
@@ -75,7 +75,7 @@ final class LocalDeveloperDocumentationRefresherTest extends TestCase
                 $messages[] = $message;
             }));
             self::assertCount(1, $messages);
-            self::assertStringContainsString('opération réussie', $messages[0]);
+            self::assertStringContainsString('operation succeeded', $messages[0]);
             self::assertStringContainsString('MkDocs unavailable', $messages[0]);
         } finally {
             $previousEnv === false ? putenv('APP_ENV') : putenv('APP_ENV='.$previousEnv);

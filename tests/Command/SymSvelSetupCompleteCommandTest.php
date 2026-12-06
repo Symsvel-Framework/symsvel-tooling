@@ -29,7 +29,7 @@ final class SymSvelSetupCompleteCommandTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['backend/bin/console', 'backend/verify.log', 'backend/.env.local', 'bo/package.json', 'bo/build.log', '.symsvel/setup.json'] as $path) {
+        foreach (['backend/bin/console', 'backend/verify.log', 'backend/.env.local', 'bo/package.json', 'bo/build.log', 'bo/.env.local', '.symsvel/npm-trace.log', '.symsvel/setup.json'] as $path) {
             @unlink($this->root.'/'.$path);
         }
         @rmdir($this->root.'/backend/bin');
@@ -102,6 +102,18 @@ exit('.$exitCode.');
             $previous === false ? putenv('SYMSVEL_SETUP_NPM') : putenv('SYMSVEL_SETUP_NPM='.$previous);
             $previousPath === false ? putenv('PATH') : putenv('PATH='.$previousPath);
         }
+    }
+
+    public function testBuildReceivesConfiguredBackendOrigin(): void
+    {
+        $this->fakeVerification(0);
+        file_put_contents($this->root.'/backend/.env.local', "SYMSVEL_BACK_ORIGIN=http://api.choralys.local\nSYMSVEL_BO_ORIGIN=http://administration.choralys.local\nAPP_SECRET=private\n");
+        file_put_contents($this->root.'/bo/package.json', json_encode([
+            'scripts' => ['build' => 'node -e "require(\'node:fs\').writeFileSync(\'build.log\', process.env.PUBLIC_API_URL)"'],
+        ], JSON_THROW_ON_ERROR));
+        self::assertSame(0, $this->command()->execute([]));
+        self::assertSame('http://api.choralys.local', file_get_contents($this->root.'/bo/build.log'));
+        self::assertSame("PUBLIC_API_URL=http://api.choralys.local\n", file_get_contents($this->root.'/bo/.env.local'));
     }
 
     public function testInvalidComponentPreservesResumableState(): void

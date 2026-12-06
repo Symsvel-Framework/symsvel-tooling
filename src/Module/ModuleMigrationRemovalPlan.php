@@ -24,15 +24,15 @@ final class ModuleMigrationRemovalPlan
     {
         $stateDirectory = rtrim($workspace, '/').'/.symsvel';
         if (is_link($stateDirectory)) {
-            throw new \RuntimeException('Répertoire de récupération symbolique interdit.');
+            throw new \RuntimeException('Symlinked recovery directory refused.');
         }
         $removalRecovery = $stateDirectory.'/module-removal-recovery.json';
         if (file_exists($removalRecovery) || is_link($removalRecovery)) {
-            throw new \RuntimeException('Désinstallation précédente à récupérer : '.$removalRecovery);
+            throw new \RuntimeException('Previous removal requires recovery: '.$removalRecovery);
         }
         $recovery = rtrim($workspace, '/').'/.symsvel/migration-recovery.json';
         if (file_exists($recovery) || is_link($recovery)) {
-            throw new \RuntimeException('Récupération de migration en attente : '.$recovery);
+            throw new \RuntimeException('Pending migration recovery: '.$recovery);
         }
         $removal = $this->planner->plan($workspace, $slug, $cascade)['removal'];
         $selected = array_fill_keys($removal, true);
@@ -47,7 +47,7 @@ final class ModuleMigrationRemovalPlan
                 continue;
             }
             if (!hash_equals($receipts[$key]['sha256'], $source['sha256'])) {
-                throw new \DomainException('Migration modifiée depuis son intégration : '.$key);
+                throw new \DomainException('Migration modified since integration: '.$key);
             }
             $sources[] = $key;
         }
@@ -55,7 +55,7 @@ final class ModuleMigrationRemovalPlan
             return isset($selected[explode('/', $key, 2)[0]]);
         }, ARRAY_FILTER_USE_BOTH));
         if (array_diff($expected, $sources) !== []) {
-            throw new \DomainException('Sources de migration intégrées manquantes : '.implode(', ', array_diff($expected, $sources)));
+            throw new \DomainException('Missing integrated migration sources: '.implode(', ', array_diff($expected, $sources)));
         }
         // A compiled Doctrine version must never be shared with a module
         // that survives the removal. Otherwise a down() would remove both.
@@ -67,7 +67,7 @@ final class ModuleMigrationRemovalPlan
             $version = $receipts[$key]['doctrine'];
             foreach ($ownership[$version] as $owner) {
                 if (!isset($selected[$owner])) {
-                    throw new \DomainException('Migration Doctrine partagée avec un module conservé : '.$version.' ('.$owner.').');
+                    throw new \DomainException('Doctrine migration shared with a retained module: '.$version.' ('.$owner.').');
                 }
             }
         }

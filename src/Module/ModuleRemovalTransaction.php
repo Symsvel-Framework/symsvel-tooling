@@ -23,20 +23,20 @@ final class ModuleRemovalTransaction
     {
         $directory = rtrim($workspace, '/').'/.symsvel';
         if (is_link($directory)) {
-            throw new \RuntimeException('Répertoire de récupération symbolique interdit.');
+            throw new \RuntimeException('Symlinked recovery directory refused.');
         }
         $journal = $directory.'/module-removal-recovery.json';
         if (file_exists($journal) || is_link($journal)
             || file_exists($directory.'/migration-recovery.json') || is_link($directory.'/migration-recovery.json')) {
-            throw new \RuntimeException('Récupération en attente : désinstallation bloquée.');
+            throw new \RuntimeException('Pending recovery: removal blocked.');
         }
         if ($tables === []) {
-            throw new \InvalidArgumentException('Transaction SQL sans tables : utiliser la suppression non SQL après vérification des dépendances.');
+            throw new \InvalidArgumentException('SQL transaction without tables: use non-SQL removal after checking dependencies.');
         }
         $backup = $this->backups->create($workspace, $databaseUrl, $tables);
         $digest = hash_file('sha256', $backup['path']);
         if (!is_string($digest)) {
-            throw new \RuntimeException('Empreinte de sauvegarde indisponible.');
+            throw new \RuntimeException('Backup fingerprint unavailable.');
         }
         try {
             $this->write($journal, [
@@ -71,13 +71,13 @@ final class ModuleRemovalTransaction
                 $this->restore($workspace, $databaseUrl);
             } catch (\Throwable $restoreFailure) {
                 throw new \RuntimeException(
-                    'Désinstallation échouée et restauration SQL incomplète : '.$restoreFailure->getMessage().'. Journal et sauvegarde conservés : '.$journal,
+                    'Removal failed and SQL restoration incomplete: '.$restoreFailure->getMessage().'. Journal and backup retained: '.$journal,
                     0,
                     $failure,
                 );
             }
             throw new \RuntimeException(
-                'Désinstallation échouée : SQL restauré, vérification des fichiers et reçus encore requise : '.$journal,
+                'Removal failed: SQL restored, file and receipt verification still required: '.$journal,
                 0,
                 $failure,
             );
@@ -94,10 +94,10 @@ final class ModuleRemovalTransaction
         // Keep the committed journal if backup cleanup fails: otherwise a
         // leftover sensitive SQL dump becomes invisible to recovery tooling.
         if (!unlink($backup['path'])) {
-            throw new \RuntimeException('Désinstallation terminée, nettoyage de la sauvegarde impossible. Journal conservé : '.$journal);
+            throw new \RuntimeException('Removal complete, unable to clean up backup. Journal retained: '.$journal);
         }
         if (!unlink($journal)) {
-            throw new \RuntimeException('Désinstallation terminée, nettoyage du journal impossible.');
+            throw new \RuntimeException('Removal complete, unable to clean up journal.');
         }
     }
 
@@ -109,11 +109,11 @@ final class ModuleRemovalTransaction
     {
         $directory = rtrim($workspace, '/').'/.symsvel';
         if (is_link($directory)) {
-            throw new \RuntimeException('Répertoire de récupération symbolique interdit.');
+            throw new \RuntimeException('Symlinked recovery directory refused.');
         }
         $journal = $directory.'/module-removal-recovery.json';
         if (!is_file($journal) || is_link($journal)) {
-            throw new \RuntimeException('Journal de désinstallation introuvable.');
+            throw new \RuntimeException('Removal journal not found.');
         }
         $data = json_decode((string) file_get_contents($journal), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data) || ($data['schema'] ?? null) !== 1
@@ -121,7 +121,7 @@ final class ModuleRemovalTransaction
             || !is_array($data['backup'] ?? null)
             || !is_string($data['sha256'] ?? null)
             || !preg_match('/^[a-f0-9]{64}$/D', $data['sha256'])) {
-            throw new \RuntimeException('Journal invalide ou restauration non autorisée.');
+            throw new \RuntimeException('Invalid journal or restoration not authorized.');
         }
         $backup = $data['backup'];
         // A recovery journal is data, not authority to read arbitrary files.
@@ -129,13 +129,13 @@ final class ModuleRemovalTransaction
         if (!is_string($backup['path'] ?? null)
             || !preg_match('/^\\.module-backup-[A-Za-z0-9]+$/D', basename($backup['path']))
             || realpath(dirname($backup['path'])) !== realpath($directory)) {
-            throw new \RuntimeException('Chemin de sauvegarde hors du répertoire de récupération.');
+            throw new \RuntimeException('Backup path outside recovery directory.');
         }
         if (!isset($backup['path'], $backup['driver'], $backup['tables'])
             || !is_string($backup['path']) || !is_string($backup['driver']) || !is_array($backup['tables'])
             || !is_file($backup['path']) || is_link($backup['path'])
             || !hash_equals($data['sha256'], (string) hash_file('sha256', $backup['path']))) {
-            throw new \RuntimeException('Sauvegarde absente ou altérée.');
+            throw new \RuntimeException('Missing or altered backup.');
         }
         $this->write($journal, array_replace($data, ['state' => 'restoring']));
         $this->backups->restore($databaseUrl, $backup);
@@ -149,12 +149,12 @@ final class ModuleRemovalTransaction
     {
         $temporary = tempnam(dirname($path), '.removal-journal-');
         if ($temporary === false) {
-            throw new \RuntimeException('Impossible de créer le journal.');
+            throw new \RuntimeException('Unable to create journal.');
         }
         try {
             $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             if (file_put_contents($temporary, $json."\n") === false || !rename($temporary, $path)) {
-                throw new \RuntimeException('Impossible de publier le journal.');
+                throw new \RuntimeException('Unable to publish journal.');
             }
         } finally {
             if (is_file($temporary)) {

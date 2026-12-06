@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SymSvel\Tooling\Installation;
 
+use SymSvel\Tooling\Process\NativeCommand;
+use SymSvel\Tooling\Filesystem\NativeTreeRemoval;
 use Symfony\Component\Process\Process;
 use SymSvel\Tooling\Update\ComponentManifest;
 use SymSvel\Tooling\Update\ComponentNativeSource;
@@ -12,9 +14,9 @@ use SymSvel\Tooling\Update\ProjectChannel;
 final class ComponentInstaller
 {
     private const REPOSITORIES = [
-        'bo' => 'git@github.com:Symsvel-Framework/symsvel-bo.git',
-        'app' => 'git@github.com:Symsvel-Framework/symsvel-app.git',
-        'front' => 'git@github.com:Symsvel-Framework/symsvel-front.git',
+        'bo' => 'https://github.com/Symsvel-Framework/symsvel-bo.git',
+        'app' => 'https://github.com/Symsvel-Framework/symsvel-app.git',
+        'front' => 'https://github.com/Symsvel-Framework/symsvel-front.git',
     ];
 
     /** @param array<string, string>|null $repositories */
@@ -30,7 +32,7 @@ final class ComponentInstaller
             '2' => ['bo', 'app'],
             '3' => ['bo', 'front'],
             '4' => ['bo', 'app', 'front'],
-            default => throw new \InvalidArgumentException('Choix de composants invalide.'),
+            default => throw new \InvalidArgumentException('Invalid component choice.'),
         };
     }
 
@@ -43,15 +45,15 @@ final class ComponentInstaller
     public function install(string $projectDir, array $components, ?callable $progress = null, string $channel = ProjectChannel::STABLE): void
     {
         if (!in_array($channel, [ProjectChannel::STABLE, ProjectChannel::DEV], true)) {
-            throw new \InvalidArgumentException('Canal de composants invalide.');
+            throw new \InvalidArgumentException('Invalid component channel.');
         }
         foreach ($components as $component) {
             if (!isset(($this->repositories ?? self::REPOSITORIES)[$component])) {
-                throw new \InvalidArgumentException(sprintf('Composant inconnu : %s', $component));
+                throw new \InvalidArgumentException(sprintf('Unknown component: %s', $component));
             }
             $target = $projectDir.'/'.$component;
             if (file_exists($target) || is_link($target)) {
-                throw new \RuntimeException(sprintf('Le répertoire %s existe déjà. Aucun fichier modifié.', $target));
+                throw new \RuntimeException(sprintf('Directory %s already exists. No files changed.', $target));
             }
         }
 
@@ -63,11 +65,11 @@ final class ComponentInstaller
                     $progress($component);
                 }
                 $created[] = $target;
-                $process = new Process(['git', 'clone', '--depth', '1', '--branch', $channel === ProjectChannel::DEV ? 'dev' : 'main', '--', ($this->repositories ?? self::REPOSITORIES)[$component], $target]);
+                $process = new Process(['git', 'clone', '--no-hardlinks', '--depth', '1', '--branch', $channel === ProjectChannel::DEV ? 'dev' : 'main', '--', ($this->repositories ?? self::REPOSITORIES)[$component], $target]);
                 $process->setTimeout(300);
                 $process->run();
                 if (!$process->isSuccessful()) {
-                    throw new \RuntimeException(trim($process->getErrorOutput()) ?: 'Échec du clonage Git.');
+                    throw new \RuntimeException(trim($process->getErrorOutput()) ?: 'Git clone failed.');
                 }
                 $nativeFiles = (new ComponentNativeSource())->files($target);
                 $revisionProcess = new Process(['git', 'rev-parse', 'HEAD'], $target);
@@ -80,13 +82,11 @@ final class ComponentInstaller
                 // ComponentManifest recorded below.
                 $upstreamGit = $target.'/.git';
                 if (!is_dir($upstreamGit) || is_link($upstreamGit)) {
-                    throw new \RuntimeException('Métadonnées Git du composant invalides : '.$component);
+                    throw new \RuntimeException('Invalid component Git metadata: '.$component);
                 }
-                $removeGit = new Process(['rm', '-rf', '--', $upstreamGit]);
-                $removeGit->setTimeout(60);
-                $removeGit->mustRun();
+                NativeTreeRemoval::remove($upstreamGit);
                 if (file_exists($upstreamGit) || is_link($upstreamGit)) {
-                    throw new \RuntimeException('Suppression du Git upstream impossible : '.$component);
+                    throw new \RuntimeException('Unable to remove upstream Git directory: '.$component);
                 }
 
                 $commands = [['npm', 'ci']];
@@ -94,12 +94,15 @@ final class ComponentInstaller
                     $commands[] = ['npm', 'run', 'build'];
                 }
                 foreach ($commands as $command) {
-                    $step = new Process($command, $target);
+                    $environment = $command === ['npm', 'run', 'build']
+                        ? (new InterfaceApiOrigin())->publish($projectDir.'/backend', $component)['environment']
+                        : [];
+                    $step = new Process(NativeCommand::resolve($command), $target, $environment);
                     $step->setTimeout(600);
                     $step->run();
                     if (!$step->isSuccessful()) {
                         throw new \RuntimeException(sprintf(
-                            'Échec de %s dans %s : %s',
+                            '%s failed in %s: %s',
                             implode(' ', $command),
                             $component,
                             trim($step->getErrorOutput()) ?: trim($step->getOutput()),
@@ -111,7 +114,11 @@ final class ComponentInstaller
         } catch (\Throwable $exception) {
             foreach (array_reverse($created) as $path) {
                 if (is_dir($path) && !is_link($path)) {
-                    (new Process(['rm', '-rf', '--', $path]))->run();
+                    try {
+                        NativeTreeRemoval::remove($path);
+                    } catch (\Throwable $cleanup) {
+                        throw new \RuntimeException('Installation interrupted; unable to clean up: '.$path.' : '.$cleanup->getMessage(), 0, $exception);
+                    }
                 }
             }
             throw $exception;

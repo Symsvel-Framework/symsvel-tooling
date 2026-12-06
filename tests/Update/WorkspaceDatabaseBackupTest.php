@@ -24,7 +24,7 @@ final class WorkspaceDatabaseBackupTest extends TestCase
                 (new WorkspaceDatabaseBackup())->capture(sys_get_temp_dir(), $driver.'://localhost/mysql');
                 self::fail('System database checkpoint must be refused.');
             } catch (\DomainException $error) {
-                self::assertStringContainsString('base système interdite', $error->getMessage());
+                self::assertStringContainsString('system database is forbidden', $error->getMessage());
             }
         }
     }
@@ -42,7 +42,7 @@ final class WorkspaceDatabaseBackupTest extends TestCase
                     ]);
                     self::fail('Mismatched database archive must be refused.');
                 } catch (\RuntimeException $error) {
-                    self::assertStringContainsString('Archive MySQL/MariaDB invalide', $error->getMessage());
+                    self::assertStringContainsString('Invalid MySQL/MariaDB archive', $error->getMessage());
                 }
             }
             self::assertFileExists($path);
@@ -122,7 +122,7 @@ final class WorkspaceDatabaseBackupTest extends TestCase
                 $backup->restore('postgresql://localhost/example', ['driver' => 'postgresql', 'path' => $path]);
                 self::fail('Unsafe PostgreSQL restore must be refused.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Archive PostgreSQL illisible ou nom de base absent', $error->getMessage());
+                self::assertStringContainsString('Unreadable PostgreSQL archive or missing database name', $error->getMessage());
                 self::assertFileExists($path);
             }
         } finally {

@@ -63,7 +63,7 @@ final class SvelteModuleSynchronizerTest extends TestCase
     {
         rmdir($this->workspace.'/bo/src/lib');
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Application Svelte invalide');
+        $this->expectExceptionMessage('Invalid Svelte application');
         (new SvelteModuleSynchronizer())->sync($this->backend);
     }
 
@@ -136,7 +136,7 @@ final class SvelteModuleSynchronizerTest extends TestCase
         file_put_contents($modified, 'Personalized');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Fichier généré modifié ou absent');
+        $this->expectExceptionMessage('Generated file modified or missing');
         try {
             $sync->sync($this->backend);
         } finally {
@@ -160,7 +160,7 @@ final class SvelteModuleSynchronizerTest extends TestCase
         }
         file_put_contents($registry, json_encode($legacy, JSON_THROW_ON_ERROR));
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Origine de registre Svelte incohérente');
+        $this->expectExceptionMessage('Inconsistent Svelte registry origin');
         $sync->sync($this->backend);
     }
 
@@ -226,7 +226,7 @@ final class SvelteModuleSynchronizerTest extends TestCase
         $route = $this->workspace.'/bo/src/routes/catalog/+page.svelte';
         file_put_contents($route, '<h1>User</h1>');
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Fichier non géré');
+        $this->expectExceptionMessage('Unmanaged file already exists');
         try {
             (new SvelteModuleSynchronizer())->sync($this->backend);
         } finally {
@@ -243,7 +243,7 @@ final class SvelteModuleSynchronizerTest extends TestCase
         file_put_contents($generated, 'User edit');
         $this->installed(false);
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('modifié ou absent');
+        $this->expectExceptionMessage('Generated file modified or missing');
         $sync->sync($this->backend);
     }
 
@@ -260,7 +260,7 @@ final class SvelteModuleSynchronizerTest extends TestCase
             (new SvelteModuleSynchronizer())->sync($this->backend);
             self::fail('Expected an invalid registry exception.');
         } catch (\RuntimeException $exception) {
-            self::assertStringContainsString('registre invalide', $exception->getMessage());
+            self::assertStringContainsString('Invalid registry entry', $exception->getMessage());
             self::assertSame('Keep me', file_get_contents($protected));
         }
     }
@@ -275,7 +275,7 @@ final class SvelteModuleSynchronizerTest extends TestCase
             json_encode([$path => hash('sha256', 'Keep me')], JSON_THROW_ON_ERROR),
         );
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('registre invalide');
+        $this->expectExceptionMessage('Invalid registry entry');
         (new SvelteModuleSynchronizer())->sync($this->backend);
     }
 

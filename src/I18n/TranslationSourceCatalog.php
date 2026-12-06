@@ -51,6 +51,41 @@ final class TranslationSourceCatalog
         return ['schema' => 1, 'entries' => $entries];
     }
 
+    /**
+     * CI-only qualification of framework-owned dictionaries. Never call this
+     * for arbitrary project or third-party sources: partial languages are valid.
+     * @param array{schema:int,entries:list<array<string,string>>} $inventory
+     */
+    public function assertNativeBilingual(array $inventory): int
+    {
+        $keys = [];
+        foreach ($inventory['entries'] as $entry) {
+            $key = $entry['scope'].'.'.$entry['module'].'.'.$entry['key'];
+            $keys[$key][$entry['language']] = $entry['value'];
+        }
+        $errors = [];
+        foreach ($keys as $key => $values) {
+            foreach (['en', 'fr'] as $language) {
+                if (!isset($values[$language]) || trim($values[$language]) === '') {
+                    $errors[] = $key.': missing or empty '.$language;
+                }
+            }
+            if (isset($values['en'], $values['fr'])) {
+                preg_match_all('/\{([A-Za-z][A-Za-z0-9_]*)\}/', $values['en'], $english);
+                preg_match_all('/\{([A-Za-z][A-Za-z0-9_]*)\}/', $values['fr'], $french);
+                sort($english[1], SORT_STRING);
+                sort($french[1], SORT_STRING);
+                if ($english[1] !== $french[1]) {
+                    $errors[] = $key.': placeholder mismatch';
+                }
+            }
+        }
+        if ($keys === [] || $errors !== []) {
+            throw new \RuntimeException($keys === [] ? 'No native translation keys found.' : implode("\n", $errors));
+        }
+        return count($keys);
+    }
+
     /** @param array{schema:int,entries:list<array<string,string>>} $inventory */
     public function publish(string $backend, array $inventory): string
     {

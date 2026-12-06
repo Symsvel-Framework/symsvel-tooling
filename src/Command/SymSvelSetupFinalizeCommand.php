@@ -29,25 +29,25 @@ final class SymSvelSetupFinalizeCommand extends Command
         $io = new SymfonyStyle($input, $output);
         try {
             if (basename($this->projectDir) !== 'backend') {
-                throw new \RuntimeException('Le backend doit se trouver dans backend/.');
+                throw new \RuntimeException('The backend must be in backend/.');
             }
             $workspace = dirname($this->projectDir);
             $status = $this->state->read($workspace);
             if ($status === SetupState::COMPLETED) {
-                $io->success('Setup déjà terminé.');
+                $io->success('Setup already completed.');
                 return Command::SUCCESS;
             }
             if (!in_array($status, [SetupState::PENDING, SetupState::RUNNING, SetupState::DATABASE_READY], true)) {
-                throw new \RuntimeException('Setup non initialisé.');
+                throw new \RuntimeException('Setup not initialized.');
             }
             if (file_exists($workspace.'/.symsvel/migration-recovery.json')
                 || is_link($workspace.'/.symsvel/migration-recovery.json')) {
-                throw new \RuntimeException('Récupération de migrations en attente : résolvez le journal avant de finaliser.');
+                throw new \RuntimeException('Pending migration recovery: resolve the journal before finalizing.');
             }
             $php = PhpCliExecutableResolver::resolve();
             $environment = $this->projectDir.'/.env.local';
             if (is_link($environment) || !is_file($environment)) {
-                throw new \RuntimeException('Configurez DATABASE_URL dans backend/.env.local avant la finalisation.');
+                throw new \RuntimeException('Configure DATABASE_URL in backend/.env.local before finalization.');
             }
             $lines = file($environment, FILE_IGNORE_NEW_LINES);
             $databaseUrl = null;
@@ -60,7 +60,7 @@ final class SymSvelSetupFinalizeCommand extends Command
                 }
             }
             if ($databaseUrl === null || $databaseUrl === '') {
-                throw new \RuntimeException('DATABASE_URL manquant dans backend/.env.local.');
+                throw new \RuntimeException('DATABASE_URL missing in backend/.env.local.');
             }
             if ($status === SetupState::PENDING) {
                 $this->state->transition($workspace, SetupState::PENDING, SetupState::RUNNING);
@@ -74,7 +74,7 @@ final class SymSvelSetupFinalizeCommand extends Command
             $databaseCreate->setTimeout(60);
             $databaseCreate->run();
             if (!$databaseCreate->isSuccessful()) {
-                throw new \RuntimeException('Création BDD impossible : '.trim($databaseCreate->getErrorOutput().' '.$databaseCreate->getOutput()));
+                throw new \RuntimeException('Database creation failed: '.trim($databaseCreate->getErrorOutput().' '.$databaseCreate->getOutput()));
             }
             // The migration executor opens the target DB connection itself.
             // Do not depend on optional Doctrine console SQL commands.
@@ -85,7 +85,7 @@ final class SymSvelSetupFinalizeCommand extends Command
             $process->setTimeout(null);
             $process->run();
             if (!$process->isSuccessful()) {
-                throw new \RuntimeException('Migrations non finalisées : '.trim($process->getErrorOutput().' '.$process->getOutput()));
+                throw new \RuntimeException('Migrations not finalized: '.trim($process->getErrorOutput().' '.$process->getOutput()));
             }
             // Legacy one-phase setup must provision Settings after module migrations too.
             if (is_file($this->projectDir.'/vendor/symsvel-framework/module-settings/back/src/SettingsBundle.php')) {
@@ -110,14 +110,14 @@ final class SymSvelSetupFinalizeCommand extends Command
             $bootstrap->setTimeout(60);
             $bootstrap->run();
             if (!$bootstrap->isSuccessful()) {
-                throw new \RuntimeException('Création du premier administrateur impossible.');
+                throw new \RuntimeException('Unable to create the initial administrator.');
             }
             $pendingAdmin = $workspace.'/.symsvel/pending-admin.json';
             if (is_link($pendingAdmin) || !is_file($pendingAdmin)) {
-                throw new \RuntimeException('Données administrateur temporaires indisponibles après finalisation.');
+                throw new \RuntimeException('Temporary administrator data unavailable after finalization.');
             }
             if (!unlink($pendingAdmin)) {
-                throw new \RuntimeException('Impossible de supprimer les données administrateur temporaires.');
+                throw new \RuntimeException('Unable to remove temporary administrator data.');
             }
             // Compatibility with the current Admins module: it still requires RUNNING.
             // The two-phase wizard will activate DATABASE_READY only after its
@@ -130,7 +130,7 @@ final class SymSvelSetupFinalizeCommand extends Command
             if (is_file($tokenFile) && !is_link($tokenFile)) {
                 unlink($tokenFile);
             }
-            $io->success('Setup terminé : migrations des modules Composer appliquées.');
+            $io->success('Setup completed: Composer module migrations applied.');
             return Command::SUCCESS;
         } catch (\Throwable $exception) {
             // A failed setup discards the one-time administrator payload and
@@ -146,7 +146,7 @@ final class SymSvelSetupFinalizeCommand extends Command
                         $this->state->reset($workspace);
                     }
                 } catch (\Throwable $cleanupError) {
-                    $io->warning('Nettoyage setup incomplet : '.$cleanupError->getMessage());
+                    $io->warning('Incomplete Setup cleanup: '.$cleanupError->getMessage());
                 }
             }
             $io->error($exception->getMessage());

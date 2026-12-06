@@ -23,7 +23,7 @@ final class BackendComposerMerge
         $current = $this->document($local);
         $result = $this->value($before, $next, $current, '', $channel);
         if ($this->conflicts !== []) {
-            throw new \RuntimeException('Conflits composer.json : '.implode(', ', $this->conflicts));
+            throw new \RuntimeException('composer.json conflicts: '.implode(', ', $this->conflicts));
         }
         if ($this->same($result, $current)) {
             return $local;
@@ -35,7 +35,7 @@ final class BackendComposerMerge
     {
         $value = json_decode($contents, false, 512, JSON_THROW_ON_ERROR);
         if (!$value instanceof \stdClass) {
-            throw new \RuntimeException('Document Composer invalide.');
+            throw new \RuntimeException('Invalid Composer document.');
         }
         return $value;
     }

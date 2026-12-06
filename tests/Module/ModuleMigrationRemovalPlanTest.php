@@ -17,7 +17,7 @@ final class ModuleMigrationRemovalPlanTest extends TestCase
         file_put_contents($root.'/.symsvel/module-removal-recovery.json', '{"state":"restore_required"}');
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Désinstallation précédente à récupérer');
+            $this->expectExceptionMessage('Previous removal requires recovery');
             (new ModuleMigrationRemovalPlan())->plan($root, 'users', true);
         } finally {
             unlink($root.'/.symsvel/module-removal-recovery.json');
@@ -122,7 +122,7 @@ final class ModuleMigrationRemovalPlanTest extends TestCase
         }
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('symbolique interdit');
+            $this->expectExceptionMessage('Symlinked recovery directory refused');
             (new ModuleMigrationRemovalPlan())->plan($root, 'users');
         } finally {
             unlink($root.'/.symsvel');

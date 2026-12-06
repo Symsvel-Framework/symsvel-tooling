@@ -24,14 +24,14 @@ final class ModuleMigrationExecutor
         $rolledBack = [];
         $journal = rtrim($workspace, '/').'/.symsvel/migration-recovery.json';
         if (is_link(dirname($journal))) {
-            throw new \RuntimeException('Répertoire de récupération symbolique interdit.');
+            throw new \RuntimeException('Recovery directory cannot be a symlink.');
         }
         if (file_exists($journal) || is_link($journal)) {
-            throw new \RuntimeException('Récupération de migration en attente : '.$journal);
+            throw new \RuntimeException('Pending migration recovery: '.$journal);
         }
         $directory = dirname($journal);
         if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-            throw new \RuntimeException('Répertoire de récupération inaccessible.');
+            throw new \RuntimeException('Recovery directory inaccessible.');
         }
         $this->journal($journal, 'running', $compiled, $completed, null, $rolledBack);
         try {
@@ -68,10 +68,10 @@ final class ModuleMigrationExecutor
                 }
             }
             if ($inFlight !== null) {
-                $errors[] = 'Migration interrompue '.$inFlight.' : état SQL à vérifier (DDL potentiellement non transactionnel).';
+                $errors[] = 'Interrupted migration '.$inFlight.': SQL state requires verification (potentially non-transactional DDL).';
             }
             if ($errors !== []) {
-                throw new \RuntimeException('Installation échouée : '.$failure->getMessage().'. Récupération manuelle requise, rollback incomplet : '.implode('; ', $errors), 0, $failure);
+                throw new \RuntimeException('Installation failed: '.$failure->getMessage().'. Manual recovery required, incomplete rollback : '.implode('; ', $errors), 0, $failure);
             }
             foreach ($compiled as $migration) {
                 if (($migration['created'] ?? true) && is_file($migration['path'])) {
@@ -79,7 +79,7 @@ final class ModuleMigrationExecutor
                 }
             }
             unlink($journal);
-            throw new \RuntimeException('Installation annulée et migrations exécutées compensées : '.$failure->getMessage(), 0, $failure);
+            throw new \RuntimeException('Installation cancelled and executed migrations rolled back: '.$failure->getMessage(), 0, $failure);
         }
     }
 
@@ -99,11 +99,11 @@ final class ModuleMigrationExecutor
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $temporary = tempnam(dirname($path), '.recovery-');
         if ($temporary === false) {
-            throw new \RuntimeException('Impossible de créer le journal de récupération.');
+            throw new \RuntimeException('Unable to create recovery journal.');
         }
         try {
             if (file_put_contents($temporary, $payload."\n") === false || !rename($temporary, $path)) {
-                throw new \RuntimeException('Impossible de publier le journal de récupération.');
+                throw new \RuntimeException('Unable to publish recovery journal.');
             }
         } finally {
             if (is_file($temporary)) {
@@ -115,7 +115,7 @@ final class ModuleMigrationExecutor
     public function execute(string $backend, string $version, string $direction): void
     {
         if (!in_array($direction, ['up', 'down'], true)) {
-            throw new \InvalidArgumentException('Direction Doctrine invalide.');
+            throw new \InvalidArgumentException('Invalid Doctrine direction.');
         }
         $process = new Process(
             [PhpCliExecutableResolver::resolve(), 'bin/console', 'doctrine:migrations:execute', $version, '--'.$direction, '--no-interaction'],

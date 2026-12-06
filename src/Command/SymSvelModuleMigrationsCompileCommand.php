@@ -54,7 +54,7 @@ final class SymSvelModuleMigrationsCompileCommand extends Command
             }
             $source = $input->getOption('source');
             if (!in_array($source, ['workspace', 'composer'], true)) {
-                throw new \InvalidArgumentException('Source de migrations invalide : '.(string) $source);
+                throw new \InvalidArgumentException('Invalid migration source: '.(string) $source);
             }
             $registered = $this->registry->read((string) $workspace);
             $sources = $source === 'composer'
@@ -62,19 +62,19 @@ final class SymSvelModuleMigrationsCompileCommand extends Command
                 : $this->catalog->discover((string) $workspace);
             $changes = $this->diff->compare($sources, $registered);
             if ($changes['removed'] !== []) {
-                throw new \DomainException('Sources intégrées absentes : '.implode(', ', $changes['removed']).'. Utilisez le cycle de désinstallation.');
+                throw new \DomainException('Missing integrated sources: '.implode(', ', $changes['removed']).'. Use the removal workflow.');
             }
             $execute = (bool) $input->getOption('execute');
             $initialSetup = (bool) $input->getOption('setup-initial');
             if ($initialSetup && (!$execute || $source !== 'composer'
                 || (new SetupState())->read((string) $workspace) !== SetupState::RUNNING)) {
-                throw new \DomainException('Réutilisation des migrations réservée au Setup initial en cours.');
+                throw new \DomainException('Migration reuse is restricted to an ongoing initial Setup.');
             }
             if ($execute && !$initialSetup && ($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? getenv('APP_ENV')) === 'prod') {
-                throw new \DomainException('Exécution de migrations interdite en production.');
+                throw new \DomainException('Migration execution is forbidden in production.');
             }
             if ($changes['pending'] === []) {
-                $io->success('Aucune nouvelle migration.');
+                $io->success('No new migration.');
                 return Command::SUCCESS;
             }
             // Compile every source before touching the database. The executor
@@ -85,7 +85,7 @@ final class SymSvelModuleMigrationsCompileCommand extends Command
                     if ($initialSetup) {
                         $migration = (new InitialSetupMigrationResolver())->resolve($this->projectDir, $source, $this->compiler);
                         if (!$migration['created']) {
-                            $io->text('Réutilisée : '.$migration['path']);
+                            $io->text('Reused: '.$migration['path']);
                         }
                     } else {
                         $migration = $this->compiler->compile($this->projectDir, [$source]);
@@ -96,7 +96,7 @@ final class SymSvelModuleMigrationsCompileCommand extends Command
                     if ($migration !== null) {
                         $compiled[] = $migration;
                         if (!$initialSetup || ($migration['created'] ?? true)) {
-                            $io->text('Compilée : '.$migration['path']);
+                            $io->text('Compiled: '.$migration['path']);
                         }
                     }
                 }
@@ -111,7 +111,7 @@ final class SymSvelModuleMigrationsCompileCommand extends Command
             if ($execute) {
                 $this->executor->install($this->projectDir, (string) $workspace, $compiled, $registered, $this->registry);
             }
-            $io->success($execute ? 'Migrations exécutées.' : 'Compilation terminée. Utilisez --execute pour exécuter et enregistrer.');
+            $io->success($execute ? 'Migrations executed.' : 'Compilation complete. Use --execute to execute and record migrations.');
             return Command::SUCCESS;
         } catch (\Throwable $exception) {
             $io->error($exception->getMessage());

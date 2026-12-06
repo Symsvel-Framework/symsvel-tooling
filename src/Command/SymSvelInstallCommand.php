@@ -16,6 +16,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsCommand(name: 'symsvel:install', description: 'Install the SymSvel SvelteKit interfaces')]
 final class SymSvelInstallCommand extends Command
@@ -24,13 +25,15 @@ final class SymSvelInstallCommand extends Command
         #[Autowire('%kernel.project_dir%')] private readonly string $projectDir,
         private readonly ComponentInstaller $installer = new ComponentInstaller(),
         private readonly DevDocumentationBuilder $docsBuilder = new DevDocumentationBuilder(),
+        private readonly ?TranslatorInterface $translator = null,
+        #[Autowire('%kernel.default_locale%')] private readonly string $locale = 'en',
     ) {
         parent::__construct();
     }
 
     protected function configure(): void
     {
-        $this->addOption('components', null, InputOption::VALUE_REQUIRED, 'Interfaces à installer : bo, app, front ou all');
+        $this->addOption('components', null, InputOption::VALUE_REQUIRED, 'Interfaces to install: bo, app, front or all');
     }
 
     private function resolveWorkspaceRoot(): string
@@ -38,12 +41,12 @@ final class SymSvelInstallCommand extends Command
         // Symfony lives in backend/; the interfaces belong to its parent workspace.
         // Refuse ambiguous layouts instead of silently installing beside Symfony files.
         if (basename(rtrim($this->projectDir, '/')) !== 'backend') {
-            throw new \RuntimeException('Le backend Symfony doit se trouver dans le dossier backend/ du projet.');
+            throw new \RuntimeException('The Symfony backend must be in the project backend/ directory.');
         }
 
         $root = dirname($this->projectDir);
         if (!is_file($this->projectDir.'/composer.json') || !is_dir($root)) {
-            throw new \RuntimeException('Arborescence SymSvel invalide : backend/composer.json introuvable.');
+            throw new \RuntimeException('Invalid SymSvel workspace: backend/composer.json not found.');
         }
 
         return $root;
@@ -54,16 +57,16 @@ final class SymSvelInstallCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $explicit = $input->getOption('components');
         if ($explicit !== null && !in_array($explicit, ['bo', 'app', 'front', 'all'], true)) {
-            $io->error('Valeur --components invalide. Choisissez bo, app, front ou all.');
+            $io->error('Invalid --components value. Choose bo, app, front or all.');
             return Command::INVALID;
         }
         if ($explicit === null && !$input->isInteractive()) {
-            $io->error('En mode non interactif, précisez --components=bo|app|front|all.');
+            $io->error('In non-interactive mode, specify --components=bo|app|front|all.');
             return Command::INVALID;
         }
 
         $choices = [
-            '1' => 'BO uniquement',
+            '1' => 'BO only',
             '2' => 'App',
             '3' => 'Front',
             '4' => 'App + Front',
@@ -71,8 +74,8 @@ final class SymSvelInstallCommand extends Command
         if ($explicit !== null) {
             $choice = ['bo' => '1', 'app' => '2', 'front' => '3', 'all' => '4'][$explicit];
         } else {
-            $question = new ChoiceQuestion('Quels composants souhaitez-vous installer ?', $choices, '1');
-            $question->setErrorMessage('Choix invalide : %s');
+            $question = new ChoiceQuestion('Which components do you want to install?', $choices, '1');
+            $question->setErrorMessage('Invalid choice: %s');
             $selected = $this->getHelper('question')->ask($input, $output, $question);
             $choice = array_search($selected, $choices, true);
         }
@@ -82,31 +85,37 @@ final class SymSvelInstallCommand extends Command
             $root = $this->resolveWorkspaceRoot();
             $existing = array_values(array_filter($components, static fn (string $component): bool => file_exists($root.'/'.$component) || is_link($root.'/'.$component)));
             if ($existing !== [] && count($existing) !== count($components)) {
-                throw new \RuntimeException('Installation partielle détectée : aucun composant existant ne sera écrasé.');
+                throw new \RuntimeException('Partial installation detected: no existing component will be overwritten.');
             }
             if ($existing === []) {
                 $this->installer->install(
                     $root,
                     $components,
                     static function (string $component) use ($io): void {
-                        $io->text(sprintf('Installation de %s...', $component));
+                        $io->text(sprintf('Installing %s...', $component));
                     },
                     ProjectChannel::read($this->projectDir),
                 );
             } else {
-                $io->text('Interfaces déjà présentes : installation npm et clonage ignorés.');
+                $io->text('Interfaces already exist: skipping npm installation and cloning.');
             }
-            $io->text('Initialisation des documentations (dev/admin/user) et secrets...');
+            $io->text('Initializing documentation (dev/admin/user) and secrets...');
             (new WorkspaceInitializer())->initialize($root);
-            $io->text('Construction de la documentation développeur locale (MkDocs)...');
+            $io->text('Building local developer documentation (MkDocs)...');
             $this->docsBuilder->build($root);
         } catch (\Throwable $exception) {
-            $io->error($exception->getMessage());
+            $message = $exception->getMessage();
+            if ($this->translator !== null && str_starts_with($message, 'documents.recovery.')) {
+                $messages = new DocumentRecoveryMessages($this->translator);
+                $message = $messages->errorMessage($exception, $messages->normalizeLocale($this->locale));
+            }
+            $io->error($message);
             return Command::FAILURE;
         }
 
-        $io->success('Interfaces installées : '.implode(', ', $components));
-        $io->note('Documentation développeur construite sous dev-doc/site/. Prévisualisation locale : cd dev-doc && .venv/bin/python -m mkdocs serve --dev-addr 127.0.0.1:8001. Builds SvelteKit différés jusqu’à la fin du Setup.');
+        $io->success('Interfaces installed: '.implode(', ', $components));
+        $python = PHP_OS_FAMILY === 'Windows' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
+        $io->note('Developer documentation built in dev-doc/site/. Preview locally from dev-doc: '.$python.' -m mkdocs serve --dev-addr 127.0.0.1:8001. SvelteKit builds deferred until Setup completes.');
         return Command::SUCCESS;
     }
 }

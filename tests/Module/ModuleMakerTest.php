@@ -22,6 +22,8 @@ final class ModuleMakerTest extends TestCase
             self::assertSame(1, $manifest['schema']);
             self::assertSame('MyDocuments', $manifest['name']);
             self::assertSame('symsvel-framework/module-my-documents', $composer['name']);
+            self::assertSame('proprietary', $composer['license']);
+            self::assertFileDoesNotExist($path.'/LICENSE');
             self::assertFileExists($path.'/back/src/MyDocumentsBundle.php');
             self::assertFileExists($path.'/back/phpunit.xml.dist');
             $phpunitConfiguration = (string) file_get_contents($path.'/back/phpunit.xml.dist');
@@ -53,6 +55,7 @@ final class ModuleMakerTest extends TestCase
             self::assertSame('1.0.x-dev', $composer['extra']['branch-alias']['dev-main']);
             self::assertFileExists($path.'/.github/workflows/qa.yml');
             $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('Module already exists: '.$path);
             (new ModuleMaker())->create($workspace, 'my-documents');
         } finally {
             foreach (['back/phpunit.xml.dist', 'Migration/.gitkeep', 'back/tests/Unit/MyDocumentsBundleTest.php', 'recipe/recipe.json', '.github/workflows/qa.yml', 'back/tests/Unit/.gitkeep', 'back/tests/Integration/.gitkeep', 'back/tests/Functional/.gitkeep', 'back/src/Controller/.gitkeep', 'back/src/Entity/.gitkeep', 'back/src/Repository/.gitkeep', 'back/config/.gitkeep', 'Migration/.gitkeep'] as $file) {
@@ -155,6 +158,14 @@ final class ModuleMakerTest extends TestCase
             self::assertFileExists($path.'/bo/tsconfig.json');
             $composer = json_decode((string) file_get_contents($path.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
             self::assertSame('symsvel-framework/module-mail', $composer['name']);
+            self::assertSame('MIT', $composer['license']);
+            self::assertFileExists($path.'/LICENSE');
+            self::assertStringContainsString('MIT License', (string) file_get_contents($path.'/LICENSE'));
+            self::assertStringContainsString('Permission is hereby granted', (string) file_get_contents($path.'/LICENSE'));
+            $thirdParty = (new ModuleMaker())->create($workspace, 'third-party', 'acme');
+            $thirdPartyComposer = json_decode((string) file_get_contents($thirdParty.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame('proprietary', $thirdPartyComposer['license']);
+            self::assertFileDoesNotExist($thirdParty.'/LICENSE');
         } finally {
             $iterator = new \RecursiveIteratorIterator(
                 new \RecursiveDirectoryIterator($workspace, \FilesystemIterator::SKIP_DOTS),
@@ -170,12 +181,14 @@ final class ModuleMakerTest extends TestCase
     public function testRejectsUnknownProfile(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid scopes: back,unknown. Allowed values: back, bo, app, front, all.');
         (new ModuleMaker())->create(sys_get_temp_dir(), 'test-profile', 'symsvel-framework', 'back,unknown');
     }
 
     public function testRejectsUnsafeNames(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid module name: use lowercase letters, digits and hyphens.');
         (new ModuleMaker())->create(sys_get_temp_dir(), '../escape');
     }
 }

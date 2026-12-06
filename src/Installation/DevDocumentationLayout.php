@@ -10,7 +10,7 @@ final class DevDocumentationLayout
     private const LEGACY_CONFIG = "site_name: SymSvel - Documentation développeur\nsite_url: ''\ndocs_dir: docs\nsite_dir: site\nuse_directory_urls: false\nplugins: []\n";
     private const LEGACY_REQUIREMENTS = "mkdocs>=1.6,<2\n";
     public const REQUIREMENTS = "mkdocs>=1.6,<2\nmkdocs-material>=9.6,<10\n";
-    public const CONFIG = <<<'YAML'
+    private const LEGACY_MATERIAL_CONFIG = <<<'YAML'
 site_name: SymSvel - Documentation développeur
 site_url: ''
 docs_dir: docs
@@ -31,6 +31,49 @@ markdown_extensions:
       title: Sommaire
       permalink: true
 YAML;
+    public const CONFIG = <<<'YAML'
+site_name: SymSvel - Documentation développeur
+site_url: ''
+docs_dir: docs
+site_dir: site
+use_directory_urls: false
+theme:
+  name: material
+  language: fr
+  font: false
+  logo: symsvel/assets/theme/mark.png
+  favicon: symsvel/assets/theme/mark.png
+  palette:
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Passer au mode sombre
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Passer au mode clair
+  features:
+    - toc.follow
+    - navigation.top
+    - content.code.copy
+plugins:
+  - search
+  - offline
+extra_css:
+  - symsvel/assets/theme/symsvel.css
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - toc:
+      title: Sommaire
+      permalink: true
+YAML;
 
     /** @param array<string, array<string,string>> $sections @param array<string,string> $titles */
     public function synchronize(string $root, array $sections, array $titles): void
@@ -43,11 +86,12 @@ YAML;
         $previous = file_get_contents($config);
         $dependencies = file_get_contents($requirements);
         if (!is_string($previous) || !is_string($dependencies)) {
-            throw new \RuntimeException('Configuration documentaire illisible.');
+            throw new \RuntimeException('Unreadable documentation configuration.');
         }
         $owned = in_array($previous, [
             self::LEGACY_CONFIG,
             self::LEGACY_CONFIG."nav:\n  - Accueil: index.md\n",
+            self::LEGACY_MATERIAL_CONFIG."\n",
             self::CONFIG."\n",
         ], true);
         if (preg_match('/^# symsvel-layout: ([a-f0-9]{64})\n/', $previous, $match)) {
@@ -61,7 +105,6 @@ YAML;
 
         $nav = [
             '  - Accueil: index.md',
-            '  - Guides SymSvel: symsvel/index.md',
         ];
         foreach ($titles as $section => $title) {
             if (($sections[$section] ?? []) === []) {
@@ -85,10 +128,10 @@ YAML;
         $next = '# symsvel-layout: '.hash('sha256', $body)."\n".$body;
         if ($dependencies !== self::REQUIREMENTS
             && file_put_contents($requirements, self::REQUIREMENTS, LOCK_EX) === false) {
-            throw new \RuntimeException('Impossible de mettre à jour les dépendances MkDocs.');
+            throw new \RuntimeException('Unable to update MkDocs dependencies.');
         }
         if ($previous !== $next && file_put_contents($config, $next, LOCK_EX) === false) {
-            throw new \RuntimeException('Impossible de publier la navigation MkDocs.');
+            throw new \RuntimeException('Unable to publish MkDocs navigation.');
         }
     }
 

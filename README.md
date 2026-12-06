@@ -1,5 +1,14 @@
 # SymSvel Tooling
 
+<!-- symsvel-brand:start -->
+<p align="center">
+  <a href="https://symsvel.com/"><img src="https://raw.githubusercontent.com/Symsvel-Framework/symsvel-tooling/07264829c404bcaecf1d8ce25c6a71e5beab2ae9/resources/documentation/theme/mark.png" alt="SymSvel Framework" width="48"></a>
+  &nbsp;&nbsp;
+  <a href="https://doc.symsvel.com/"><img src="https://raw.githubusercontent.com/Symsvel-Framework/symsvel-tooling/07264829c404bcaecf1d8ce25c6a71e5beab2ae9/resources/documentation/theme/zeko.webp" alt="Zeko, le gecko SymSvel" width="88"></a>
+</p>
+<p align="center"><a href="https://symsvel.com/">Site officiel</a> · <a href="https://doc.symsvel.com/">Documentation développeur</a></p>
+<!-- symsvel-brand:end -->
+
 > Les guides destinés au développeur sont sous `docs/guides/`. Le reste de `docs/` conserve les contrats internes et les notes de maintenance consultables sur GitHub.
 
 > [!IMPORTANT]
@@ -162,3 +171,17 @@ Correctif de syntaxe des tests de rollback : les deux clauses `catch` utilisent 
 SymSvel est un projet en cours de développement. Pour contribuer, proposer une amélioration ou échanger avec le mainteneur : **[xavier@xavier-tezza.fr](mailto:xavier@xavier-tezza.fr)**.
 
 SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière ! 🍺** (lien PayPal à compléter avant l'ouverture publique).
+
+### Vérification interne de livraison / Internal delivery verification
+
+FR : la commande de vérification prod `symsvel:production:verify --revision=<SHA> --env=prod --no-interaction` est réservée à la CLI. Elle contrôle la connexion BDD et la liveness interne du kernel sous le marqueur de maintenance de la révision. Elle ne rouvre jamais le service. Voir docs/ci.md pour les prérequis, tests et limites ; raccordement CD en cours.
+
+EN: the production verification command `symsvel:production:verify --revision=<SHA> --env=prod --no-interaction` is CLI-only. It checks database connectivity and internal kernel liveness under the revision's maintenance marker. It never reopens the service. See docs/ci.md for prerequisites, tests and limitations; CD wiring is in progress.
+
+FR : l'adaptateur interne CLI `bin/symsvel-production-deliver.php` conserve le verrou natif durant la mutation du transport Git et la vérification fixe du kernel/BDD dans un nouveau processus PHP. Il ne dépend pas de Composer pendant la mutation ; voir docs/ci.md pour les responsabilités du transport et les qualifications encore requises.
+
+EN: internal CLI adapter `bin/symsvel-production-deliver.php` holds native maintenance throughout Git transport mutation and fixed kernel/database verification in a fresh PHP process. No Composer autoload during mutation; see docs/ci.md for transport responsibilities and remaining qualification.
+
+## Provisionnement du stockage documentaire / Document storage provisioning
+
+Le contrat interne et les limites de la première brique sont documentés dans [Document storage provisioning](docs/document-storage-provisioning.md). / The internal contract and initial limitations are documented in [Document storage provisioning](docs/document-storage-provisioning.md).

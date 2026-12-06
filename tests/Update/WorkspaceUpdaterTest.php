@@ -31,7 +31,7 @@ final class WorkspaceUpdaterTest extends TestCase
             self::fail('No command may run for removed APP_ENV=core.');
         });
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Environnement non pris en charge : core');
+        $this->expectExceptionMessage('Unsupported environment: core');
         $updater->update('/tmp/backend', 'core');
     }
 
@@ -58,9 +58,9 @@ final class WorkspaceUpdaterTest extends TestCase
             self::assertCount(3, $calls);
             self::assertSame('after', file_get_contents($root.'/bo/version.txt'));
             self::assertContains('BO : build…', $messages);
-            self::assertContains('APP : absent, ignoré.', $messages);
-            self::assertContains('FRONT : absent, ignoré.', $messages);
-            self::assertSame('Tous les composants présents ont été traités.', end($messages));
+            self::assertContains('APP : missing, skipped.', $messages);
+            self::assertContains('FRONT : missing, skipped.', $messages);
+            self::assertSame('All present components have been processed.', end($messages));
         } finally {
             $this->deleteFixtureTree($root);
         }
@@ -146,7 +146,7 @@ final class WorkspaceUpdaterTest extends TestCase
                 $calls[] = [$command, $cwd];
             });
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('doit utiliser une contrainte de release stable');
+            $this->expectExceptionMessage('must use a stable release constraint');
             $updater->update($root.'/backend', 'dev');
         } finally {
             self::assertSame([], $calls);
@@ -193,7 +193,7 @@ final class WorkspaceUpdaterTest extends TestCase
                 $calls[] = [$command, $cwd];
             }, nativePreparation: $fixture->preparation());
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Préflight natif global échoué');
+            $this->expectExceptionMessage('Global native preflight failed');
             $updater->update($root.'/backend', 'test');
         } finally {
             self::assertSame([], $calls, 'Native conflicts must stop before Composer or npm.');

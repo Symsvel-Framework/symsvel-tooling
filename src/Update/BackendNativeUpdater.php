@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SymSvel\Tooling\Update;
 
+use SymSvel\Tooling\Filesystem\NativeTreeRemoval;
 use Symfony\Component\Process\Process;
 use SymSvel\Tooling\Composer\ComposerTransactionRunner;
 
@@ -21,15 +22,15 @@ final class BackendNativeUpdater
         $backend = $this->backend($backend);
         $manifest = new ComponentManifest($backend);
         if ($manifest->get('back') !== null) {
-            throw new \RuntimeException('Provenance native Back déjà enregistrée.');
+            throw new \RuntimeException('Native Back provenance already recorded.');
         }
         if (!is_dir($backend.'/.git') || is_link($backend.'/.git')
             || realpath(trim($this->git($backend, ['rev-parse', '--show-toplevel']))) !== $backend) {
-            throw new \RuntimeException('Checkout source Back absent : Composer doit conserver le Git natif.');
+            throw new \RuntimeException('Back source checkout missing: Composer must retain native Git metadata.');
         }
         $origin = trim($this->git($backend, ['remote', 'get-url', 'origin']));
         if (!preg_match('~^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)Symsvel-Framework/symsvel-back(?:\.git)?$~iD', $origin)) {
-            throw new \RuntimeException('Provenance Back non officielle.');
+            throw new \RuntimeException('Unofficial Back provenance.');
         }
         $revision = trim($this->git($backend, ['rev-parse', 'HEAD']));
         $manifest->set('back', $revision, $this->nativeFiles($backend), $this->git($backend, ['show', 'HEAD:composer.json']));
@@ -40,11 +41,66 @@ final class BackendNativeUpdater
     /** @param null|callable(string):void $progress */
     public function update(string $backend, ?callable $progress = null): void
     {
+        $this->run($backend, $progress, false);
+    }
+
+    /** The argument-free CLI update: one transaction for all installed components. */
+    public function updateWorkspace(string $backend, ?callable $progress = null): void
+    {
+        $this->run($backend, $progress, true);
+    }
+
+    /** @param null|callable(string):void $progress */
+    private function run(string $backend, ?callable $progress, bool $workspace): void
+    {
         $backend = $this->backend($backend);
+        if ($workspace) {
+            $dotenv = new \Symfony\Component\Dotenv\Dotenv();
+            $values = [];
+            foreach (['.env', '.env.local'] as $name) {
+                $path = $backend.'/'.$name;
+                if (is_file($path)) {
+                    $values = array_replace($values, $dotenv->parse((string) file_get_contents($path), $path));
+                }
+            }
+            $environment = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: ($values['APP_ENV'] ?? 'dev'));
+            if ($environment === 'prod' || ($values['APP_ENV'] ?? null) === 'prod') {
+                throw new \RuntimeException('Updates forbidden in production.');
+            }
+        }
+        $temporary = sys_get_temp_dir().'/symsvel-back-'.bin2hex(random_bytes(16));
+        if (!mkdir($temporary, 0700)) {
+            throw new \RuntimeException('Upstream Back directory unavailable.');
+        }
+        try {
+            $back = $this->prepare($backend, $temporary.'/upstream-back');
+            if (!$workspace) {
+                if ($back !== null) {
+                    $this->transactions->run($backend, ['update', '--minimal-changes', '--no-interaction'], $progress, backUpdate: $back);
+                } elseif ($progress !== null) {
+                    $progress('Back is already up to date.'.PHP_EOL);
+                }
+                return;
+            }
+
+            // Every native conflict must be detected before Composer changes
+            // dependencies, migrations, sources or any component runtime.
+            $interfaces = (new WorkspaceNativePreparation(new ComponentNativePreparation($this->source)))
+                ->prepare($backend, $temporary);
+            $this->transactions->run($backend, ['update', '--no-interaction'], $progress,
+                backUpdate: $back, interfaceUpdates: $interfaces);
+        } finally {
+            NativeTreeRemoval::remove($temporary);
+        }
+    }
+
+    /** Read-only Back preflight shared by the targeted and workspace updates. */
+    private function prepare(string $backend, string $upstream): ?BackendNativeUpdatePlan
+    {
         $channel = ProjectChannel::read($backend);
         $baseline = (new ComponentManifest($backend))->get('back');
         if ($baseline === null || !is_string($baseline['composer'] ?? null)) {
-            throw new \RuntimeException('Provenance native Back absente : mise à jour automatique refusée.');
+            throw new \RuntimeException('Native Back provenance missing: automatic update refused.');
         }
         // Older manifests tracked .env as a native file. Flex and the project
         // own it after creation; drop only that legacy entry from the plan,
@@ -52,69 +108,54 @@ final class BackendNativeUpdater
         unset($baseline['files']['.env']);
         foreach (array_keys($baseline['files']) as $path) {
             if (!$this->managed($path)) {
-                throw new \RuntimeException('Chemin Back protégé dans la provenance : '.$path);
+                throw new \RuntimeException('Protected Back path in provenance: '.$path);
             }
         }
-        $temporary = sys_get_temp_dir().'/symsvel-back-'.bin2hex(random_bytes(16));
-        if (!mkdir($temporary, 0700)) {
-            throw new \RuntimeException('Répertoire amont Back indisponible.');
+        $revision = $this->source->fetch('back', $upstream, $channel);
+        if ($revision === $baseline['revision']) {
+            return null;
         }
-        try {
-            $upstream = $temporary.'/upstream';
-            $revision = $this->source->fetch('back', $upstream, $channel);
-            if ($revision === $baseline['revision']) {
-                if ($progress !== null) {
-                    $progress('Back est déjà à jour : '.$revision.PHP_EOL);
-                }
-                return;
-            }
-            $incoming = $this->nativeFiles($upstream);
-            $local = [];
-            foreach (array_unique([...array_keys($baseline['files']), ...array_keys($incoming)]) as $path) {
-                $target = $backend.'/'.$path;
-                for ($parent = dirname($target); $parent !== $backend; $parent = dirname($parent)) {
-                    if (is_link($parent) || is_file($parent)) {
-                        throw new \RuntimeException('Chemin Back non fiable : '.$path);
-                    }
-                }
-                if (is_link($target) || (file_exists($target) && !is_file($target))) {
-                    throw new \RuntimeException('Fichier Back non fiable : '.$path);
-                }
-                if (is_file($target)) {
-                    $hash = hash_file('sha256', $target);
-                    if ($hash === false) {
-                        throw new \RuntimeException('Empreinte locale impossible : '.$path);
-                    }
-                    $local[$path] = $hash;
+        $incoming = $this->nativeFiles($upstream);
+        $local = [];
+        foreach (array_unique([...array_keys($baseline['files']), ...array_keys($incoming)]) as $path) {
+            $target = $backend.'/'.$path;
+            for ($parent = dirname($target); $parent !== $backend; $parent = dirname($parent)) {
+                if (is_link($parent) || is_file($parent)) {
+                    throw new \RuntimeException('Untrusted Back path: '.$path);
                 }
             }
-            $preflight = new ComponentUpdatePreflight();
-            $plan = $preflight->inspect($baseline['files'], $incoming, $local);
-            $preflight->assertSafe($plan);
-            $composerPath = $backend.'/composer.json';
-            if (is_link($composerPath) || !is_file($composerPath)) {
-                throw new \RuntimeException('composer.json local non fiable.');
+            if (is_link($target) || (file_exists($target) && !is_file($target))) {
+                throw new \RuntimeException('Untrusted Back file: '.$path);
             }
-            $current = (string) file_get_contents($composerPath);
-            $nativeComposer = $this->git($upstream, ['show', 'HEAD:composer.json']);
-            $merged = (new BackendComposerMerge())->merge($baseline['composer'], $nativeComposer, $current, $channel);
-            $update = new BackendNativeUpdatePlan($backend, $upstream, $revision, $incoming, $baseline['files'], $plan, $current, $merged, $nativeComposer);
-            // The project lock is never copied from the skeleton. Resolve it
-            // with the project's own constraints, modules and repository set.
-            $this->transactions->run($backend, ['update', '--minimal-changes', '--no-interaction'], $progress, backUpdate: $update);
-        } finally {
-            (new Process(['rm', '-rf', '--', $temporary]))->mustRun();
+            if (is_file($target)) {
+                $hash = hash_file('sha256', $target);
+                if ($hash === false) {
+                    throw new \RuntimeException('Unable to compute local fingerprint: '.$path);
+                }
+                $local[$path] = $hash;
+            }
         }
+        $preflight = new ComponentUpdatePreflight();
+        $plan = $preflight->inspect($baseline['files'], $incoming, $local);
+        $preflight->assertSafe($plan);
+        $composerPath = $backend.'/composer.json';
+        if (is_link($composerPath) || !is_file($composerPath)) {
+            throw new \RuntimeException('Untrusted local composer.json.');
+        }
+        $current = (string) file_get_contents($composerPath);
+        $nativeComposer = $this->git($upstream, ['show', 'HEAD:composer.json']);
+        $merged = (new BackendComposerMerge())->merge($baseline['composer'], $nativeComposer, $current, $channel);
+        return new BackendNativeUpdatePlan($backend, $upstream, $revision, $incoming, $baseline['files'], $plan, $current, $merged, $nativeComposer);
     }
 
     private function backend(string $backend): string
     {
         if (is_link($backend)) {
-            throw new \RuntimeException('Backend symbolique refusé.');
+            throw new \RuntimeException('Symlinked backend refused.');
         }
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend introuvable.');
+        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         if (basename($backend) !== 'backend' || !is_file($backend.'/composer.json') || is_link($backend.'/composer.json')) {
-            throw new \RuntimeException('Arborescence backend invalide.');
+            throw new \RuntimeException('Invalid backend layout.');
         }
         return $backend;
     }
@@ -128,14 +169,14 @@ final class BackendNativeUpdater
                 continue;
             }
             if (!preg_match('/^([0-9]+) blob [a-f0-9]+\t(.+)$/sD', $entry, $parts)) {
-                throw new \RuntimeException('Entrée Git native Back non prise en charge.');
+                throw new \RuntimeException('Unsupported native Back Git entry.');
             }
             $path = $parts[2];
             if (!$this->managed($path)) {
                 continue;
             }
             if (!in_array($parts[1], ['100644', '100755'], true)) {
-                throw new \RuntimeException('Fichier Git natif Back non ordinaire : '.$path);
+                throw new \RuntimeException('Non-regular native Back Git file: '.$path);
             }
             $result[$path] = hash('sha256', $this->git($checkout, ['show', 'HEAD:'.$path]));
         }

@@ -33,7 +33,7 @@ final class ProjectChannelTest extends TestCase
     public function testDefaultsAreNotSilentlyInferred(): void
     {
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Canal SymSvel absent');
+        $this->expectExceptionMessage('SymSvel channel missing');
         ProjectChannel::read($this->backend);
     }
 
@@ -41,13 +41,14 @@ final class ProjectChannelTest extends TestCase
     {
         ProjectChannel::write($this->backend, ProjectChannel::STABLE);
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('déjà défini');
+        $this->expectExceptionMessage('already defined');
         ProjectChannel::write($this->backend, ProjectChannel::DEV);
     }
 
     public function testRejectsInvalidChannel(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown SymSvel channel');
         ProjectChannel::write($this->backend, 'main');
     }
 

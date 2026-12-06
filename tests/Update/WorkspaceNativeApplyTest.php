@@ -82,7 +82,7 @@ final class WorkspaceNativeApplyTest extends TestCase
             (new WorkspaceNativeApply())->apply($this->root.'/backend', $prepared);
             self::fail('Traversal must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Chemin natif invalide', $error->getMessage());
+            self::assertStringContainsString('Invalid native path', $error->getMessage());
         }
         self::assertSame('old', file_get_contents($this->root.'/bo/native.txt'));
         self::assertNull((new ComponentManifest($this->root.'/backend'))->get('bo'));
@@ -122,7 +122,7 @@ final class WorkspaceNativeApplyTest extends TestCase
             (new WorkspaceNativeApply())->apply($this->root.'/backend', $prepared);
             self::fail('Late conflict must stop all components.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Modification locale concurrente : app/native.txt', $error->getMessage());
+            self::assertStringContainsString('Concurrent local modification: app/native.txt', $error->getMessage());
         }
         self::assertSame('old', file_get_contents($this->root.'/bo/native.txt'));
         self::assertSame('locally edited', file_get_contents($this->root.'/app/native.txt'));

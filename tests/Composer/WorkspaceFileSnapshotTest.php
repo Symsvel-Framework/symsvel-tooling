@@ -9,6 +9,64 @@ use SymSvel\Tooling\Composer\WorkspaceFileSnapshot;
 
 final class WorkspaceFileSnapshotTest extends TestCase
 {
+    public function testRollbackKeepsRuntimeRootsAndLogsButInvalidatesCompiledCache(): void
+    {
+        $root = sys_get_temp_dir().'/symsvel-runtime-roots-'.bin2hex(random_bytes(8));
+        $backend = $root.'/backend';
+        $transaction = $root.'/checkpoint';
+        $filesystem = new \Symfony\Component\Filesystem\Filesystem();
+        try {
+            $filesystem->mkdir([$backend.'/var/cache/dev', $backend.'/var/log', $transaction]);
+            $filesystem->dumpFile($backend.'/var/cache/dev/container.php', 'old cache');
+            $filesystem->dumpFile($backend.'/var/log/dev.log', 'before');
+            $filesystem->dumpFile($backend.'/var/data.txt', 'original');
+            $snapshot = new WorkspaceFileSnapshot($backend, $transaction, ['backend']);
+            $before = [stat($backend.'/var/cache'), stat($backend.'/var/log')];
+            $snapshot->capture();
+            self::assertDirectoryDoesNotExist($transaction.'/workspace/backend/var/cache');
+            self::assertDirectoryDoesNotExist($transaction.'/workspace/backend/var/log');
+            $filesystem->dumpFile($backend.'/var/cache/dev/container.php', 'failed cache');
+            $filesystem->dumpFile($backend.'/var/cache/.stale', 'hidden');
+            file_put_contents($backend.'/var/log/dev.log', ' after', FILE_APPEND);
+            $filesystem->dumpFile($backend.'/var/data.txt', 'changed');
+            $snapshot->restore();
+            self::assertSame('original', file_get_contents($backend.'/var/data.txt'));
+            self::assertSame('before after', file_get_contents($backend.'/var/log/dev.log'));
+            self::assertSame([], iterator_to_array(new \FilesystemIterator($backend.'/var/cache')));
+            foreach (['cache', 'log'] as $index => $name) {
+                $path = $backend.'/var/'.$name;
+                clearstatcache(true, $path);
+                $after = stat($path);
+                foreach (['dev', 'ino', 'uid', 'gid', 'mode'] as $attribute) {
+                    self::assertSame($before[$index][$attribute], $after[$attribute]);
+                }
+            }
+        } finally {
+            $filesystem->remove($root);
+        }
+    }
+
+    public function testRollbackPreservesRuntimeRootsCreatedAfterCapture(): void
+    {
+        $root = sys_get_temp_dir().'/symsvel-new-runtime-roots-'.bin2hex(random_bytes(8));
+        $backend = $root.'/backend';
+        $transaction = $root.'/checkpoint';
+        $filesystem = new \Symfony\Component\Filesystem\Filesystem();
+        try {
+            $filesystem->mkdir([$backend, $transaction]);
+            $snapshot = new WorkspaceFileSnapshot($backend, $transaction, ['backend']);
+            $snapshot->capture();
+            $filesystem->dumpFile($backend.'/var/cache/dev/stale.php', 'generated');
+            $filesystem->dumpFile($backend.'/var/log/dev.log', 'diagnostic');
+            $snapshot->restore();
+            self::assertDirectoryExists($backend.'/var/cache');
+            self::assertSame([], iterator_to_array(new \FilesystemIterator($backend.'/var/cache')));
+            self::assertSame('diagnostic', file_get_contents($backend.'/var/log/dev.log'));
+        } finally {
+            $filesystem->remove($root);
+        }
+    }
+
     public function testScopedSnapshotRestoresOnlySelectedComponent(): void
     {
         $root = sys_get_temp_dir().'/symsvel-snapshot-scope-'.bin2hex(random_bytes(8));
@@ -70,7 +128,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Corrupted source checkpoint must abort before any deletion.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée pour backend/source.php', $error->getMessage());
+                self::assertStringContainsString('altered backup for backend/source.php', $error->getMessage());
                 self::assertSame('mutated', file_get_contents($backend.'/source.php'));
                 self::assertSame('new file', file_get_contents($backend.'/new.php'));
             }
@@ -103,7 +161,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Missing source checkpoint must abort before any deletion.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde altérée pour backend/source.php', $error->getMessage());
+                self::assertStringContainsString('altered backup for backend/source.php', $error->getMessage());
                 self::assertSame('mutated', file_get_contents($backend.'/source.php'));
                 self::assertSame('new file', file_get_contents($backend.'/new.php'));
             }
@@ -141,7 +199,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Replaced component root must block rollback.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('composant absent ou symbolique', $error->getMessage());
+                self::assertStringContainsString('missing or symlinked component', $error->getMessage());
                 self::assertSame('external', file_get_contents($outside.'/component.js'));
             }
         } finally {
@@ -168,7 +226,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
         $snapshot = new WorkspaceFileSnapshot($backend, $transaction);
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('composant symbolique non fiable');
+            $this->expectExceptionMessage('untrusted symlinked component');
             $snapshot->capture();
         } finally {
             @unlink($root.'/bo');
@@ -199,7 +257,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
                 $snapshot->restore();
                 self::fail('Redirected checkpoint directory must be rejected.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('sauvegarde symbolique', $error->getMessage());
+                self::assertStringContainsString('symlinked backup directory', $error->getMessage());
                 self::assertSame('changed', file_get_contents($backend.'/source.php'));
                 self::assertSame('keep', file_get_contents($backend.'/new.php'));
             }
@@ -258,7 +316,7 @@ final class WorkspaceFileSnapshotTest extends TestCase
         $snapshot = new WorkspaceFileSnapshot($backend, $transaction);
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Impossible de préparer le snapshot');
+            $this->expectExceptionMessage('Unable to prepare snapshot');
             $snapshot->capture();
         } finally {
             self::assertSame('must remain untouched', file_get_contents($backend.'/source.txt'));

@@ -40,7 +40,7 @@ final class SetupStateTest extends TestCase
         symlink($target, $root.'/.symsvel/setup.json');
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('symbolique interdit');
+            $this->expectExceptionMessage('cannot be a symlink');
             (new SetupState())->read($root);
         } finally {
             @unlink($root.'/.symsvel/setup.json');
@@ -58,7 +58,7 @@ final class SetupStateTest extends TestCase
         file_put_contents($root.'/.symsvel/setup.json', '{"schema":1,"status":"unknown"}');
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('État setup invalide');
+            $this->expectExceptionMessage('Invalid Setup state');
             (new SetupState())->read($root);
         } finally {
             @unlink($root.'/.symsvel/setup.json');
@@ -76,7 +76,7 @@ final class SetupStateTest extends TestCase
             $state->initialize($root);
             $state->transition($root, SetupState::PENDING, SetupState::RUNNING);
             $this->expectException(\DomainException::class);
-            $this->expectExceptionMessage('configuration BDD absente');
+            $this->expectExceptionMessage('database configuration missing');
             $state->transition($root, SetupState::RUNNING, SetupState::DATABASE_READY);
             $state->transition($root, SetupState::DATABASE_READY, SetupState::COMPLETED);
         } finally {
@@ -103,7 +103,7 @@ final class SetupStateTest extends TestCase
             $state->transition($root, SetupState::DATABASE_READY, SetupState::COMPLETED);
                 self::fail('A pending recovery must prevent setup completion.');
             } catch (\DomainException $exception) {
-                self::assertStringContainsString('récupération de migrations', $exception->getMessage());
+                self::assertStringContainsString('pending migration recovery', $exception->getMessage());
             }
             self::assertSame(SetupState::RUNNING, $state->read($root));
             unlink($journal);

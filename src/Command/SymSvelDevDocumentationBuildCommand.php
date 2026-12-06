@@ -29,10 +29,10 @@ final class SymSvelDevDocumentationBuildCommand extends Command
     {
         $workspace = dirname($this->projectDir);
         if (basename($this->projectDir) !== 'backend') {
-            throw new \RuntimeException('Construction documentaire réservée au workspace backend/.');
+            throw new \RuntimeException('Documentation builds require a backend/ workspace.');
         }
         $this->builder->build($workspace);
-        $output->writeln('<info>Documentation développeur actualisée : dev-doc/site/</info>');
+        $output->writeln('<info>Developer documentation updated: dev-doc/site/</info>');
 
         return Command::SUCCESS;
     }

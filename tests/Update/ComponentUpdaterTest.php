@@ -58,7 +58,7 @@ final class ComponentUpdaterTest extends TestCase
             $this->updater()->update($this->workspace.'/backend', 'app');
             self::fail('A redirected transaction directory must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Répertoire de transactions non fiable', $error->getMessage());
+            self::assertStringContainsString('Untrusted transaction directory', $error->getMessage());
         }
         self::assertSame('local', file_get_contents($this->component.'/README.md'));
         self::assertSame('untouched', file_get_contents($outside.'/sentinel.txt'));
@@ -73,7 +73,7 @@ final class ComponentUpdaterTest extends TestCase
             $this->updater()->update($this->workspace.'/backend', 'app');
             self::fail('Missing baseline must be refused.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('historique Git natif absent', $error->getMessage());
+            self::assertStringContainsString('native Git history missing', $error->getMessage());
         }
         self::assertSame('local', file_get_contents($this->component.'/README.md'));
     }
@@ -118,7 +118,7 @@ final class ComponentUpdaterTest extends TestCase
             $this->updater()->update($this->workspace.'/backend', 'app');
             self::fail('A symbolic runtime dependency directory must abort capture.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('Snapshot runtime refusé', $error->getMessage());
+            self::assertStringContainsString('Runtime snapshot refused', $error->getMessage());
         }
 
         self::assertSame('before', file_get_contents($this->component.'/README.md'));
@@ -189,7 +189,7 @@ final class ComponentUpdaterTest extends TestCase
             $this->updater()->update($this->workspace.'/backend', 'app');
             self::fail('npm ci must fail without a package-lock.json.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('état précédent restauré', $error->getMessage());
+            self::assertStringContainsString('previous state restored', $error->getMessage());
         }
         self::assertSame($head, $this->gitHead($this->component));
         self::assertSame('<h1>Local</h1>', file_get_contents($localRoute));
@@ -218,7 +218,7 @@ final class ComponentUpdaterTest extends TestCase
             $this->updater()->update($this->workspace.'/backend', 'app');
             self::fail('npm ci must fail without package-lock.json.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('état précédent restauré', $error->getMessage());
+            self::assertStringContainsString('previous state restored', $error->getMessage());
         }
         self::assertSame('native baseline', file_get_contents($this->component.'/README.md'));
         self::assertSame($headBefore, $this->gitHead($this->component));

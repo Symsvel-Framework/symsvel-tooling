@@ -15,7 +15,7 @@ final class ModuleRemovalExecutionGateTest extends TestCase
         mkdir($root, 0700);
         try {
             $this->expectException(\InvalidArgumentException::class);
-            $this->expectExceptionMessage('Module introuvable');
+            $this->expectExceptionMessage('Module not found');
             (new ModuleRemovalExecutionGate())->authorize($root, $root, 'missing', false, str_repeat('a', 64));
         } finally {
             rmdir($root);
@@ -29,7 +29,7 @@ final class ModuleRemovalExecutionGateTest extends TestCase
         file_put_contents($root.'/.symsvel/module-removal-recovery.json', '{}');
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Désinstallation précédente');
+            $this->expectExceptionMessage('Previous removal requires recovery');
             (new ModuleRemovalExecutionGate())->authorize($root, $root, 'users', false, str_repeat('a', 64));
         } finally {
             unlink($root.'/.symsvel/module-removal-recovery.json');

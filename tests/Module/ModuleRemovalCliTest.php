@@ -17,14 +17,14 @@ final class ModuleRemovalCliTest extends TestCase
     {
         $tester = new CommandTester(new SymSvelModuleRemovalMigrationsExecuteCommand(sys_get_temp_dir()));
         self::assertSame(Command::INVALID, $tester->execute(['module' => 'users']));
-        self::assertStringContainsString('Confirmation obligatoire', $tester->getDisplay());
+        self::assertStringContainsString('Confirmation required', $tester->getDisplay());
     }
 
     public function testExecuteRejectsMalformedConfirmationBeforeDatabaseAccess(): void
     {
         $tester = new CommandTester(new SymSvelModuleRemovalMigrationsExecuteCommand(sys_get_temp_dir()));
         self::assertSame(Command::INVALID, $tester->execute(['module' => 'users', '--confirm' => 'yes']));
-        self::assertStringContainsString('Confirmation obligatoire', $tester->getDisplay());
+        self::assertStringContainsString('Confirmation required', $tester->getDisplay());
     }
     public function testPreviewProducesConfirmationAcceptedByExecutionGate(): void
     {

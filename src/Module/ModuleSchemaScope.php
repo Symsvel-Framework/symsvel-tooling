@@ -18,24 +18,28 @@ final class ModuleSchemaScope
     {
         $owned = $module['manifest']['tables'] ?? null;
         if (!is_array($owned) || !array_is_list($owned) || $owned === []) {
-            throw new \DomainException('Déclarez explicitement les tables du module dans module.json avant toute génération.');
+            throw new \DomainException('Explicitly declare module tables in module.json before generation.');
         }
         $lookup = [];
         foreach ($owned as $name) {
             if (!is_string($name) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $name) || isset($lookup[$name])) {
-                throw new \DomainException('Déclaration de tables invalide ou dupliquée.');
+                throw new \DomainException('Invalid or duplicate table declaration.');
             }
             $lookup[$name] = true;
         }
+        $manual = array_fill_keys(ModuleManifest::manualTables($module['manifest']), true);
         foreach ($desiredSchema->getTables() as $table) {
             if (!isset($lookup[$table->getName()])) {
-                throw new \DomainException('Table ORM non déclarée par ce module : '.$table->getName());
+                throw new \DomainException('ORM table not declared by this module: '.$table->getName());
+            }
+            if (isset($manual[$table->getName()])) {
+                throw new \DomainException('Manual table also mapped by ORM: '.$table->getName());
             }
         }
 
-        // All declared tables belong to this module, including tables whose
-        // ORM entity was intentionally removed. Their removal is a real diff.
-        $targetNames = $lookup;
+        // Manual tables retain module ownership but never participate in an
+        // ORM diff. Missing ORM-managed tables still mean intentional removal.
+        $targetNames = array_diff_key($lookup, $manual);
         $before = clone $databaseSchema;
         foreach ($before->getTables() as $table) {
             if (!isset($targetNames[$table->getName()])) {
@@ -54,7 +58,7 @@ final class ModuleSchemaScope
                 }
             }
         }
-        $tables = array_keys($lookup);
+        $tables = array_keys($targetNames);
         sort($tables, SORT_STRING);
 
         return ['before' => $before, 'after' => $after, 'tables' => $tables];

@@ -28,12 +28,12 @@ final class ModuleRegistry
             }
             $slug = $entry->getFilename();
             if (!preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/', $slug)) {
-                throw new \InvalidArgumentException('Répertoire de module invalide : '.$slug);
+                throw new \InvalidArgumentException('Invalid module directory: '.$slug);
             }
             $path = $entry->getPathname();
             $manifest = $this->reader->read($path);
             if (strtolower(preg_replace('/(?<!^)[A-Z]/', '-$0', $manifest['name'])) !== $slug) {
-                throw new \InvalidArgumentException('Nom du manifeste incohérent : '.$slug);
+                throw new \InvalidArgumentException('Manifest name mismatch: '.$slug);
             }
             $modules[$slug] = ['path' => $path, 'manifest' => $manifest];
         }

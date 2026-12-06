@@ -12,15 +12,15 @@ final class ModuleCompiledMigrationGuard
     {
         $directory = rtrim($backend, '/').'/migrations';
         if (is_link($directory)) {
-            throw new \DomainException('Répertoire Doctrine compilé symbolique interdit.');
+            throw new \DomainException('Symlinked compiled Doctrine directory refused.');
         }
         foreach ($versions as $version) {
             if (!preg_match('/^DoctrineMigrations\\\\(Version[0-9]+)$/D', $version, $matches)) {
-                throw new \DomainException('Version Doctrine compilée invalide : '.$version);
+                throw new \DomainException('Invalid compiled Doctrine version: '.$version);
             }
             $compiled = $directory.'/'.$matches[1].'.php';
             if (!is_file($compiled) || is_link($compiled)) {
-                throw new \DomainException('Migration Doctrine compilée absente ou invalide : '.$version);
+                throw new \DomainException('Compiled Doctrine migration missing or invalid: '.$version);
             }
         }
     }

@@ -9,10 +9,10 @@ final class ModuleMaker
     public function create(string $workspace, string $name, string $vendor = 'symsvel-framework', string $scopes = 'back'): string
     {
         if (!preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/', $name)) {
-            throw new \InvalidArgumentException('Nom de module invalide : utilisez des lettres minuscules, chiffres et tirets.');
+            throw new \InvalidArgumentException('Invalid module name: use lowercase letters, digits and hyphens.');
         }
         if (!preg_match('/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/', $vendor)) {
-            throw new \InvalidArgumentException('Vendor Composer invalide.');
+            throw new \InvalidArgumentException('Invalid Composer vendor.');
         }
         // Normalize repository-style names (symsvel-module-foo) to the canonical module ID (foo).
         if (str_starts_with($name, 'symsvel-module-')) {
@@ -31,7 +31,7 @@ final class ModuleMaker
         } else {
             $requested = array_map('trim', explode(',', $scopes));
             if (in_array('', $requested, true) || array_diff($requested, ['back', 'bo', 'app', 'front']) !== []) {
-                throw new \InvalidArgumentException('Scopes invalides : '.$scopes.'. Valeurs : back, bo, app, front, all.');
+                throw new \InvalidArgumentException('Invalid scopes: '.$scopes.'. Allowed values: back, bo, app, front, all.');
             }
             $componentsSelected = array_values(array_unique(array_merge(['back'], $requested)));
         }
@@ -45,11 +45,11 @@ final class ModuleMaker
         $frameworkWorkspace = is_dir($workspace.'/symsvel-cli') && is_dir($workspace.'/symsvel-tooling');
         $root = $frameworkWorkspace ? rtrim($workspace, '/') : rtrim($workspace, '/').'/modules';
         if (!is_dir($workspace)) {
-            throw new \RuntimeException('Workspace introuvable.');
+            throw new \RuntimeException('Workspace not found.');
         }
         $destination = $root.'/'.($frameworkWorkspace ? 'symsvel-module-'.$name : $name);
         if (file_exists($destination) || is_link($destination)) {
-            throw new \RuntimeException('Le module existe déjà : '.$destination);
+            throw new \RuntimeException('Module already exists: '.$destination);
         }
 
         $class = implode('', array_map('ucfirst', explode('-', $name)));
@@ -66,12 +66,13 @@ final class ModuleMaker
                 $documentation[$scope] = 'docs/'.$scope;
             }
         }
+        $officialModule = $frameworkWorkspace && $vendor === 'symsvel-framework';
         $files = [
             'composer.json' => json_encode([
                 'name' => $vendor.'/module-'.$name,
                 'description' => 'SymSvel module '.$class,
                 'type' => 'symfony-bundle',
-                'license' => 'proprietary',
+                'license' => $officialModule ? 'MIT' : 'proprietary',
                 'require' => ['php' => '>=8.4', 'symfony/framework-bundle' => '^8.1'],
                 'autoload' => ['psr-4' => [$namespace.'\\' => 'back/src/']],
                 'autoload-dev' => ['psr-4' => [$namespace.'\\Tests\\' => 'back/tests/']],
@@ -121,6 +122,34 @@ final class ModuleMaker
 
         ];
 
+        if ($officialModule) {
+            $files['LICENSE'] = <<<'LICENSE'
+MIT License
+
+Copyright (c) 2026 Xavier Tezza and SymSvel Framework contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+LICENSE;
+            $files['LICENSE'] .= "\n";
+            $files['README.md'] .= "\nLicence : [MIT](LICENSE).\n";
+        }
+
         foreach (['admin', 'user'] as $scope) {
             if (isset($documentation[$scope])) {
                 $files['docs/'.$scope.'/index.md'] = '# '.$class."\n\nDocumentation ".$scope.".\n";
@@ -166,20 +195,20 @@ final class ModuleMaker
         $files['back/config/.gitkeep'] = '';
         $files['Migration/.gitkeep'] = '';
         if (!is_dir($root) && !mkdir($root, 0775, true) && !is_dir($root)) {
-            throw new \RuntimeException('Impossible de créer le répertoire des modules.');
+            throw new \RuntimeException('Unable to create modules directory.');
         }
         if (!mkdir($destination, 0775)) {
-            throw new \RuntimeException('Impossible de créer le module.');
+            throw new \RuntimeException('Unable to create module.');
         }
         try {
             foreach ($files as $path => $content) {
                 $target = $destination.'/'.$path;
                 $directory = dirname($target);
                 if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-                    throw new \RuntimeException('Impossible de créer '.$directory);
+                    throw new \RuntimeException('Unable to create directory: '.$directory);
                 }
                 if (file_put_contents($target, $content) === false) {
-                    throw new \RuntimeException('Impossible d’écrire '.$target);
+                    throw new \RuntimeException('Unable to write file: '.$target);
                 }
             }
         } catch (\Throwable $exception) {

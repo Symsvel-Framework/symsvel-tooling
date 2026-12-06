@@ -27,13 +27,13 @@ final class ModuleMigrationDiff
             if (preg_match('/^Version[0-9]{14}\\.php$/D', $source['name']) === 1) {
                 $name = $source['name'];
                 if (isset($versions[$name]) && $versions[$name] !== $key) {
-                    throw new \DomainException('Version de migration utilisée par plusieurs modules : '
+                    throw new \DomainException('Migration version used by multiple modules: '
                         .$name.' ('.$versions[$name].' et '.$key.').');
                 }
                 $versions[$name] = $key;
             }
             if (isset($seen[$key])) {
-                throw new \InvalidArgumentException('Migration dupliquée : '.$key);
+                throw new \InvalidArgumentException('Duplicate migration: '.$key);
             }
             $seen[$key] = true;
             if (!isset($registered[$key])) {
@@ -41,7 +41,7 @@ final class ModuleMigrationDiff
                 continue;
             }
             if (!hash_equals($registered[$key]['sha256'], $source['sha256'])) {
-                throw new \DomainException('Migration source déjà intégrée modifiée : '.$key);
+                throw new \DomainException('Previously integrated migration source modified: '.$key);
             }
         }
         $removed = array_values(array_diff(array_keys($registered), array_keys($seen)));

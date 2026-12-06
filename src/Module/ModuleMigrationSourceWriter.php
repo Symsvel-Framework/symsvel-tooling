@@ -13,17 +13,17 @@ final class ModuleMigrationSourceWriter
     {
         $root = realpath($modulePath);
         if ($root === false || !is_dir($root) || is_link($modulePath)) {
-            throw new \InvalidArgumentException('Répertoire du module invalide.');
+            throw new \InvalidArgumentException('Invalid module directory.');
         }
         $directory = $root.'/Migration';
         if (is_link($directory)) {
-            throw new \DomainException('Répertoire Migration symbolique interdit.');
+            throw new \DomainException('Symlinked Migration directory refused.');
         }
         if (!is_dir($directory) && !mkdir($directory, 0775) && !is_dir($directory)) {
-            throw new \RuntimeException('Création du répertoire Migration impossible.');
+            throw new \RuntimeException('Unable to create Migration directory.');
         }
         if (!is_dir($directory) || is_link($directory)) {
-            throw new \DomainException('Répertoire Migration invalide.');
+            throw new \DomainException('Invalid Migration directory.');
         }
 
         $version = 'Version'.($now ?? new \DateTimeImmutable())->format('YmdHis');
@@ -32,7 +32,7 @@ final class ModuleMigrationSourceWriter
         // when two generators happen to choose the same timestamp.
         $handle = @fopen($path, 'x');
         if ($handle === false) {
-            throw new \RuntimeException('Migration déjà présente ou fichier inaccessible : '.$path);
+            throw new \RuntimeException('Migration already exists or file inaccessible: '.$path);
         }
         try {
             $length = strlen($source);
@@ -40,7 +40,7 @@ final class ModuleMigrationSourceWriter
             while ($written < $length) {
                 $count = fwrite($handle, substr($source, $written));
                 if ($count === false || $count === 0) {
-                    throw new \RuntimeException('Écriture incomplète de la migration : '.$path);
+                    throw new \RuntimeException('Incomplete migration write: '.$path);
                 }
                 $written += $count;
             }

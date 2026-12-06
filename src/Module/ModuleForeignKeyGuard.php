@@ -9,17 +9,17 @@ final class ModuleForeignKeyGuard
     public function assertDeclaredTargets(object $schema, array $modules, string $slug): void
     {
         if (!isset($modules[$slug])) {
-            throw new \DomainException('Module inconnu : '.$slug);
+            throw new \DomainException('Unknown module: '.$slug);
         }
         $owners = [];
         foreach ($modules as $owner => $module) {
             $tables = $module['manifest']['tables'] ?? [];
             if (!is_array($tables) || !array_is_list($tables)) {
-                throw new \DomainException('Déclaration de tables invalide : '.$owner);
+                throw new \DomainException('Invalid table declaration: '.$owner);
             }
             foreach ($tables as $name) {
                 if (!is_string($name) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $name) || isset($owners[$name])) {
-                    throw new \DomainException('Table invalide ou déclarée plusieurs fois : '.(string) $name);
+                    throw new \DomainException('Invalid or multiply declared table: '.(string) $name);
                 }
                 $owners[$name] = $owner;
             }
@@ -27,12 +27,12 @@ final class ModuleForeignKeyGuard
         foreach ($schema->getTables() as $table) {
             $source = $table->getName();
             if (($owners[$source] ?? null) !== $slug) {
-                throw new \DomainException('Table source étrangère au module : '.$source);
+                throw new \DomainException('Source table outside module: '.$source);
             }
             foreach ($table->getForeignKeys() as $foreignKey) {
                 $target = $foreignKey->getForeignTableName();
                 if (!isset($owners[$target])) {
-                    throw new \DomainException('Clé étrangère vers une table non déclarée : '.$source.' -> '.$target);
+                    throw new \DomainException('Foreign key to an undeclared table: '.$source.' -> '.$target);
                 }
             }
         }

@@ -18,14 +18,14 @@ final class ComponentNativeSource
 
     private const REPOSITORIES = [
         'back' => 'https://github.com/Symsvel-Framework/symsvel-back.git',
-        'bo' => 'git@github.com:Symsvel-Framework/symsvel-bo.git',
-        'app' => 'git@github.com:Symsvel-Framework/symsvel-app.git',
-        'front' => 'git@github.com:Symsvel-Framework/symsvel-front.git',
+        'bo' => 'https://github.com/Symsvel-Framework/symsvel-bo.git',
+        'app' => 'https://github.com/Symsvel-Framework/symsvel-app.git',
+        'front' => 'https://github.com/Symsvel-Framework/symsvel-front.git',
     ];
 
     public function fetch(string $component, string $directory, string $channel = ProjectChannel::DEV): string
     {
-        $repository = ($this->repositories ?? self::REPOSITORIES)[$component] ?? throw new \InvalidArgumentException('Composant inconnu.');
+        $repository = ($this->repositories ?? self::REPOSITORIES)[$component] ?? throw new \InvalidArgumentException('Unknown component.');
         $reference = $channel === ProjectChannel::DEV ? 'dev' : $this->latestRelease($repository);
         $process = new Process(['git', 'clone', '--depth', '1', '--branch', $reference, '--', $repository, $directory]);
         $process->setTimeout(300);
@@ -49,7 +49,7 @@ final class ComponentNativeSource
             $versions[] = $match[1];
         }
         if ($versions === []) {
-            throw new \RuntimeException('Aucune release stable disponible : '.$repository);
+            throw new \RuntimeException('No stable release available: '.$repository);
         }
         usort($versions, static fn (string $a, string $b): int => version_compare(ltrim($b, 'v'), ltrim($a, 'v')));
         return $versions[0];
@@ -67,10 +67,10 @@ final class ComponentNativeSource
         );
         foreach ($iterator as $entry) {
             if ($entry->isLink()) {
-                throw new \RuntimeException('Lien symbolique natif non pris en charge : '.$entry->getPathname());
+                throw new \RuntimeException('Unsupported native symlink: '.$entry->getPathname());
             }
             if ($entry->isFile()) {
-                $path = substr($entry->getPathname(), strlen($directory) + 1);
+                $path = str_replace(DIRECTORY_SEPARATOR, '/', substr($entry->getPathname(), strlen($directory) + 1));
                 $result[$path] = hash_file('sha256', $entry->getPathname());
             }
         }

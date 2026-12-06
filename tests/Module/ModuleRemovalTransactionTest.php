@@ -82,7 +82,7 @@ final class ModuleRemovalTransactionTest extends TestCase
         symlink($root.'/outside', $root.'/.symsvel');
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('symbolique interdit');
+            $this->expectExceptionMessage('Symlinked recovery directory refused');
             (new ModuleRemovalTransaction())->restore($root, 'postgresql://localhost/example');
         } finally {
             unlink($root.'/.symsvel');
@@ -106,7 +106,7 @@ final class ModuleRemovalTransactionTest extends TestCase
         ], JSON_THROW_ON_ERROR));
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('hors du répertoire');
+            $this->expectExceptionMessage('Backup path outside recovery directory');
             (new ModuleRemovalTransaction())->restore($root, 'mysql://localhost/example');
         } finally {
             unlink($journal);
@@ -144,7 +144,7 @@ final class ModuleRemovalTransactionTest extends TestCase
         file_put_contents($backup, 'modified');
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('altérée');
+            $this->expectExceptionMessage('Missing or altered backup');
             (new ModuleRemovalTransaction())->restore($root, 'mysql://localhost/example');
         } finally {
             unlink($journal);
@@ -167,7 +167,7 @@ final class ModuleRemovalTransactionTest extends TestCase
         ], JSON_THROW_ON_ERROR));
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('restauration non autorisée');
+            $this->expectExceptionMessage('Invalid journal or restoration not authorized');
             (new ModuleRemovalTransaction())->restore($root, 'sqlite:///tmp/unused.sqlite');
         } finally {
             unlink($journal);

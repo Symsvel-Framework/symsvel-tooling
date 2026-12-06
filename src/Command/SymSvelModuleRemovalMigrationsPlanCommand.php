@@ -51,7 +51,7 @@ final class SymSvelModuleRemovalMigrationsPlanCommand extends Command
             $this->compiledGuard->assertAvailable($this->projectDir, $plan['versions']);
             $plan['tables'] = $this->ownership->tables($workspace, $plan['modules']);
             if ($plan['tables'] === [] && $plan['versions'] !== []) {
-                throw new \DomainException('Migrations intégrées mais aucune table déclarée : suppression bloquée.');
+                throw new \DomainException('Integrated migrations but no declared tables: removal blocked.');
             }
             // Validate the exact receipt delta before any destructive operation.
             $plan['remaining_receipt_count'] = count($this->receipts->withoutSources($workspace, $plan['sources']));

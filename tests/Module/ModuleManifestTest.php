@@ -58,4 +58,23 @@ final class ModuleManifestTest extends TestCase
         }
     }
 
+    public function testManualTablesAreAnExplicitOwnedUniqueList(): void
+    {
+        $manifest = ['tables' => ['users', 'avatars', 'operations']];
+        self::assertSame([], ModuleManifest::manualTables($manifest));
+        self::assertSame(['avatars', 'operations'], ModuleManifest::manualTables($manifest + [
+            'manualTables' => ['avatars', 'operations'],
+        ]));
+        foreach ([null, 'avatars', ['name' => 'avatars'], ['avatars', 'avatars'], ['foreign'], [1]] as $invalid) {
+            try {
+                ModuleManifest::manualTables($manifest + ['manualTables' => $invalid]);
+                self::fail('Invalid manual ownership accepted.');
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('manual table', $e->getMessage());
+            }
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        ModuleManifest::manualTables(['manualTables' => ['avatars']]);
+    }
+
 }

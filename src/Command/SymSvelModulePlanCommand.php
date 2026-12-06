@@ -37,20 +37,20 @@ final class SymSvelModulePlanCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $source = $input->getOption('source');
         if (!in_array($source, ['local', 'composer'], true)) {
-            $io->error('Source invalide : utilisez local ou composer.');
+            $io->error('Invalid source: use local or composer.');
             return Command::INVALID;
         }
         $workspace = $input->getOption('workspace');
         if ($source === 'local') {
             if ($workspace === null) {
                 if (basename(rtrim($this->projectDir, '/')) !== 'backend') {
-                    $io->error('Indiquez --workspace ou lancez depuis backend/.');
+                    $io->error('Specify --workspace or run from backend/.');
                     return Command::INVALID;
                 }
                 $workspace = dirname($this->projectDir);
             }
             if (!is_dir((string) $workspace)) {
-                $io->error('Workspace introuvable.');
+                $io->error('Workspace not found.');
                 return Command::INVALID;
             }
         }
@@ -67,13 +67,13 @@ final class SymSvelModulePlanCommand extends Command
             return Command::SUCCESS;
         }
         if ($plan === []) {
-            $io->note('Aucun module détecté pour la source '.$source.'.');
+            $io->note('No modules found for source '.$source.'.');
             return Command::SUCCESS;
         }
         foreach ($plan as $step) {
             $io->writeln($step['module'].' : '.implode(', ', array_keys($step['components'])));
         }
-        $io->success(count($plan).' module(s) validé(s). Aucune modification effectuée.');
+        $io->success(count($plan).' module(s) validated. No changes made.');
         return Command::SUCCESS;
     }
 }

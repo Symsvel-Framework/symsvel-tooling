@@ -123,3 +123,17 @@ le registre `.symsvel/composer-routes.json` ne sert qu'à vérifier la
 propriété des fichiers générés. La synchronisation précède `cache:clear`
 et n'introduit aucun mécanisme de routage runtime. Les CT XT du ticket #64
 restent requis.
+
+### Licence des modules générés (27/11/2026)
+
+Dans le workspace Framework détecté par la présence des dossiers `symsvel-cli/` et `symsvel-tooling/`, les modules du vendor officiel `symsvel-framework` sont générés sous licence MIT (champ Composer et fichier LICENSE, notice officielle). Les modules générés dans un projet client ou sous un autre vendor gardent `proprietary` par défaut : le développeur choisit leur licence. Aucun module existant n'est modifié. La CLI utilise le Maker de Tooling ; aucune duplication du générateur.
+
+## Module discovery diagnostics (ADR 0012)
+
+Manifest validation, module discovery (local and Composer), dependency planning, working-directory resolution, bundle resolution, inventory publication and bundle-map publication emit English technical diagnostics. Manifest fields, dependency ordering, Composer metadata parsing, vendor containment, symlink guards and atomic publication remain unchanged. These messages are not translated interface dictionaries. Svelte synchronization, Svelte ownership registry and Composer route synchronization also emit English technical diagnostics. Generated route and dictionary content, ownership hashes, legacy registry rebasing, collision checks and application-owned files are unchanged. Migration catalog, diff, registry, compilation, initial Setup resolution and compiled migration validation also emit English technical diagnostics. Migration version identifiers, fingerprints, registry format, compilation output and existing collision and symlink guards remain unchanged. Schema generation services now emit English technical diagnostics for ORM metadata, schema scope, table ownership, foreign keys, DBAL differences, migration source publication and rendering. Generated migration contents, supported operations, rejection of destructive changes, table ownership and file collision protections are unchanged. Migration execution and recovery diagnostics are also in English. Recovery journal keys and states, compensation rules and manual verification requirements remain unchanged. Removal planning, confirmation, authorization, migration removal planning and table ownership services emit English technical diagnostics. Cascade requirements, fingerprints, shared migration guards and table ownership checks remain unchanged. SQL removal execution, removal transactions and table backup services also emit English technical diagnostics. SQL operations, recovery journal format and states, backup fingerprints, restoration checks and receipt compensation remain unchanged.
+
+ModuleMaker technical diagnostics are emitted in English. The generated module contract, documentation templates, licence policy and filesystem cleanup remain unchanged.
+
+Composer module inventory and bundle-map publication diagnostics and standalone ModuleMaker launcher output are in English. Publication permissions, generated manifests, launcher arguments and exit codes remain unchanged.
+
+Composer documentation assembly diagnostics are emitted in English; document and image ownership, validation limits, generated content and local modification protection are unchanged. The two embedded Composer scripts delegate to Tooling and contain no French technical output; their bytes and legacy hook hashes are unchanged.

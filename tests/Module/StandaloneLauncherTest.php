@@ -28,6 +28,6 @@ final class StandaloneLauncherTest extends TestCase
         $process = new Process([PHP_BINARY, $script, 'make:module']);
         $process->run();
         self::assertSame(2, $process->getExitCode());
-        self::assertStringContainsString('Nom de module requis', $process->getErrorOutput());
+        self::assertStringContainsString('Module name required', $process->getErrorOutput());
     }
 }

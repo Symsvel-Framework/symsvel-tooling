@@ -22,10 +22,10 @@ final class ModuleDesiredSchema
     public function build(object $entityManager, array $module): array
     {
         if (!class_exists(\Doctrine\ORM\Tools\SchemaTool::class)) {
-            throw new \RuntimeException('Doctrine ORM est requis pour générer les migrations de module.');
+            throw new \RuntimeException('Doctrine ORM is required to generate module migrations.');
         }
         if (!method_exists($entityManager, 'getMetadataFactory')) {
-            throw new \InvalidArgumentException('EntityManager Doctrine invalide.');
+            throw new \InvalidArgumentException('Invalid Doctrine EntityManager.');
         }
         $factory = $entityManager->getMetadataFactory();
         $metadata = $this->selector->select($module, $factory->getAllMetadata());

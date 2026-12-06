@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Update;
 
 use SymSvel\Tooling\Process\PhpCliExecutableResolver;
+use SymSvel\Tooling\Process\NativeCommand;
+use SymSvel\Tooling\Installation\InterfaceApiOrigin;
 use Symfony\Component\Process\Process;
 use SymSvel\Tooling\Composer\ComposerTransactionSnapshot;
 use SymSvel\Tooling\Composer\WorkspaceFileSnapshot;
@@ -21,20 +23,20 @@ final class WorkspaceUpdater
     public function update(string $backendDir, string $environment, ?callable $progress = null): void
     {
         if (!in_array($environment, ['dev', 'test', 'prod'], true)) {
-            throw new \InvalidArgumentException('Environnement non pris en charge : '.$environment);
+            throw new \InvalidArgumentException('Unsupported environment: '.$environment);
         }
         if ($environment === 'prod') {
-            throw new \RuntimeException('Mise à jour interdite en production.');
+            throw new \RuntimeException('Updates forbidden in production.');
         }
         if (basename($backendDir) !== 'backend' || !is_file($backendDir.'/composer.json')) {
-            throw new \RuntimeException('Le backend Symfony doit être dans backend/ avec composer.json.');
+            throw new \RuntimeException('The Symfony backend must be in backend/ with composer.json.');
         }
         if ($environment === 'dev') {
             $manifest = json_decode((string) file_get_contents($backendDir.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
             foreach (['symsvel-framework/core', 'symsvel-framework/tooling'] as $package) {
                 $constraint = $manifest['require'][$package] ?? null;
                 if (!is_string($constraint) || str_contains($constraint, 'dev-') || str_contains($constraint, '@dev')) {
-                    throw new \RuntimeException('Mode dev : '.$package.' doit utiliser une contrainte de release stable dans composer.json (actuellement '.($constraint ?? 'absente').').');
+                    throw new \RuntimeException('Dev mode: '.$package.' must use a stable release constraint in composer.json (currently '.($constraint ?? 'missing').').');
                 }
             }
         }
@@ -44,23 +46,23 @@ final class WorkspaceUpdater
         $effectiveDatabaseUrl = $this->resolveDatabaseUrl($backendDir, $environment);
         if (($this->runner === null || $this->snapshotWithRunner)
             && (!is_string($effectiveDatabaseUrl) || $effectiveDatabaseUrl === '')) {
-            throw new \RuntimeException('BACK / BDD : DATABASE_URL explicite obligatoire pour garantir le rollback ; mise à jour annulée avant Composer.');
+            throw new \RuntimeException('BACK / DB: explicit DATABASE_URL required to guarantee rollback; update cancelled before Composer.');
         }
         // A missing original lock must fail before capturing Git or runtime state.
         if (($this->runner === null || $this->snapshotWithRunner)
             && !is_file($backendDir.'/composer.lock')) {
-            throw new \RuntimeException('BACK : composer.lock initial obligatoire pour rollback.');
+            throw new \RuntimeException('BACK: initial composer.lock required for rollback.');
         }
         // All native component conflicts are checked before Composer or npm can mutate
         // the workspace. Upstream sources live in a private transaction checkpoint.
         $nativeCheckpoint = $backendDir.'/.symsvel/transactions/native-'.bin2hex(random_bytes(12));
         if (!mkdir($nativeCheckpoint, 0700, true) && !is_dir($nativeCheckpoint)) {
-            throw new \RuntimeException('Checkpoint natif impossible : '.$nativeCheckpoint);
+            throw new \RuntimeException('Unable to create native checkpoint: '.$nativeCheckpoint);
         }
         try {
             $prepared = ($this->nativePreparation ?? new WorkspaceNativePreparation())->prepare($backendDir, $nativeCheckpoint);
         } catch (\Throwable $failure) {
-            throw new \RuntimeException('Préflight natif global échoué : '.$failure->getMessage().'; checkpoint conservé : '.$nativeCheckpoint, 0, $failure);
+            throw new \RuntimeException('Global native preflight failed: '.$failure->getMessage().'; checkpoint retained: '.$nativeCheckpoint, 0, $failure);
         }
         $composerSnapshot = null;
         $workspaceSnapshot = null;
@@ -72,7 +74,7 @@ final class WorkspaceUpdater
             try {
                 $workspaceSnapshot->capture();
             } catch (\Throwable $failure) {
-                throw new \RuntimeException('BACK / Snapshot sources incomplet : '.$failure->getMessage().'; sauvegarde conservée : '.$composerCheckpoint, 0, $failure);
+                throw new \RuntimeException('BACK / Incomplete source snapshot: '.$failure->getMessage().'; backup retained: '.$composerCheckpoint, 0, $failure);
             }
         }
         $vendorSnapshot = null;
@@ -84,7 +86,7 @@ final class WorkspaceUpdater
             try {
                 $vendorSnapshot->capture();
             } catch (\Throwable $failure) {
-                throw new \RuntimeException('BACK / Snapshot vendor impossible : '.$failure->getMessage().'; sauvegarde conservée : '.$runtimeTransaction, 0, $failure);
+                throw new \RuntimeException('BACK / Vendor snapshot failed: '.$failure->getMessage().'; backup retained: '.$runtimeTransaction, 0, $failure);
             }
             foreach (['bo', 'app', 'front'] as $component) {
                 $directory = $root.'/'.$component;
@@ -99,8 +101,8 @@ final class WorkspaceUpdater
                     // Snapshot capture failed before any update command. Preserve the
                     // incomplete checkpoint for diagnosis rather than claiming cleanup.
                     throw new \RuntimeException(
-                        'Snapshot runtime initial impossible ['.strtoupper($component).'] : '.$failure->getMessage().
-                        '; opération annulée avant Composer ; sauvegardes conservées : '.$runtimeTransaction,
+                        'Initial runtime snapshot failed ['.strtoupper($component).'] : '.$failure->getMessage().
+                        '; operation cancelled before Composer; backups retained: '.$runtimeTransaction,
                         0,
                         $failure,
                     );
@@ -114,30 +116,30 @@ final class WorkspaceUpdater
             try {
                 $databaseCheckpoint = $databaseBackup->capture($backendDir, $effectiveDatabaseUrl);
             } catch (\Throwable $failure) {
-                throw new \RuntimeException('BACK / Snapshot BDD impossible : '.$failure->getMessage().'; mise à jour annulée avant Composer.', 0, $failure);
+                throw new \RuntimeException('BACK / Database snapshot failed: '.$failure->getMessage().'; update cancelled before Composer.', 0, $failure);
             }
         }
         $componentInProgress = 'BACK';
         $stepInProgress = 'Composer update';
         try {
         if ($progress !== null) {
-            $progress('Backend : mise à jour Composer (Core + Tooling)…');
+            $progress('Backend: Composer update (Core + Tooling)…');
         }
         $this->run(['composer', 'update', 'symsvel-framework/core', 'symsvel-framework/tooling', '--with-all-dependencies', '--no-interaction', '--no-scripts', '--no-plugins'], $backendDir);
-        $stepInProgress = 'Publication des hooks Composer';
+        $stepInProgress = 'Publishing Composer hooks';
         $this->installComposerHooks($backendDir, $progress);
         $componentInProgress = 'WORKSPACE';
-        $stepInProgress = 'Application native globale';
+        $stepInProgress = 'Global native apply';
         (new WorkspaceNativeApply())->apply($backendDir, $prepared);
         // Host upgrades may add native system strings. Rebuild the Composer
         // ownership inventory after applying host sources and before Svelte builds.
         // The existing workspace/database snapshots cover this entire stage.
         if (is_file($backendDir.'/bin/console')) {
             $componentInProgress = 'BACK';
-            $stepInProgress = 'Synchronisation des dictionnaires Svelte';
+            $stepInProgress = 'Synchronizing Svelte dictionaries';
             $this->run([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:module:sync', '--source=composer', '--no-interaction'], $backendDir);
             if ($effectiveDatabaseUrl !== null && is_file($backendDir.'/vendor/symsvel-framework/module-languages/back/src/LanguagesBundle.php')) {
-                $stepInProgress = 'Persistance des traductions';
+                $stepInProgress = 'Persisting translations';
                 $this->run([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:languages:translations:sync', '--no-interaction'], $backendDir);
             }
         }
@@ -146,12 +148,12 @@ final class WorkspaceUpdater
             $directory = $root.'/'.$component;
             if (!isset($prepared[$component])) {
                 if ($progress !== null) {
-                    $progress(strtoupper($component).' : absent, ignoré.');
+                    $progress(strtoupper($component).' : missing, skipped.');
                 }
                 continue;
             }
             if ($progress !== null) {
-                $progress(strtoupper($component).' : installation npm…');
+                $progress(strtoupper($component).' : npm installation…');
             }
             $stepInProgress = 'npm ci';
             $this->run(['npm', 'ci'], $directory);
@@ -161,7 +163,7 @@ final class WorkspaceUpdater
             $stepInProgress = 'Build Svelte';
             $this->run(['npm', 'run', 'build'], $directory);
             if ($progress !== null) {
-                $progress(strtoupper($component).' : terminé.');
+                $progress(strtoupper($component).' : completed.');
             }
         }
         } catch (\Throwable $failure) {
@@ -179,7 +181,7 @@ final class WorkspaceUpdater
                 try {
                     $composerSnapshot->restoreManifests($backendDir, $composerCheckpoint);
                 } catch (\Throwable $recovery) {
-                    $rollbackErrors[] = 'BACK / manifests Composer : '.$recovery->getMessage();
+                    $rollbackErrors[] = 'BACK / Composer manifests: '.$recovery->getMessage();
                 }
                 if ($vendorSnapshot !== null) {
                     try {
@@ -191,23 +193,23 @@ final class WorkspaceUpdater
                 try {
                     $workspaceSnapshot->restore();
                 } catch (\Throwable $recovery) {
-                    $rollbackErrors[] = 'BACK / fichiers sources : '.$recovery->getMessage();
+                    $rollbackErrors[] = 'BACK / source files: '.$recovery->getMessage();
                 }
             }
             if ($databaseBackup !== null && $databaseCheckpoint !== null && is_string($effectiveDatabaseUrl)) {
                 try {
                     $databaseBackup->restore($effectiveDatabaseUrl, $databaseCheckpoint);
                 } catch (\Throwable $recovery) {
-                    $rollbackErrors[] = 'BACK / BDD : '.$recovery->getMessage().'; checkpoint conservé : '.$databaseCheckpoint['path'];
+                    $rollbackErrors[] = 'BACK / DB: '.$recovery->getMessage().'; checkpoint retained: '.$databaseCheckpoint['path'];
                 }
             }
             $rollbackStatus = $rollbackErrors === []
                 ? ($composerSnapshot === null
-                    ? 'Sources natives et artefacts npm/build : rollback Composer et BDD non garanti.'
-                    : 'npm/build, vendor, sources natives et BDD restaurés.')
-                : 'Rollback incomplet : '.implode(' ; ', $rollbackErrors).'. Rollback global non garanti.';
+                    ? 'Native sources and npm/build artifacts: Composer and database rollback not guaranteed.'
+                    : 'npm/build, vendor, native sources and database restored.')
+                : 'Incomplete rollback: '.implode(' ; ', $rollbackErrors).'. Global rollback not guaranteed.';
             throw new \RuntimeException(
-                sprintf('Échec de mise à jour [%s / %s] : %s. %s', $componentInProgress, $stepInProgress, $failure->getMessage(), $rollbackStatus),
+                sprintf('Update failed [%s / %s]: %s. %s', $componentInProgress, $stepInProgress, $failure->getMessage(), $rollbackStatus),
                 0,
                 $failure,
             );
@@ -230,11 +232,11 @@ final class WorkspaceUpdater
                 $cleanup->enqueue($cleanupPaths);
                 $result = $cleanup->cleanup();
                 if ($result['errors'] !== [] && $progress !== null) {
-                    $progress('AVERTISSEMENT : mise à jour réussie, nettoyage différé (symsvel:cleanup) : '.implode(' ; ', $result['errors']));
+                    $progress('WARNING: update succeeded, cleanup deferred (symsvel:cleanup) : '.implode(' ; ', $result['errors']));
                 }
             } catch (\Throwable $cleanupFailure) {
                 if ($progress !== null) {
-                    $progress('AVERTISSEMENT : mise à jour réussie, nettoyage non enregistré : '.$cleanupFailure->getMessage().'; checkpoints conservés : '.implode(', ', $cleanupPaths));
+                    $progress('WARNING: update succeeded, cleanup not registered : '.$cleanupFailure->getMessage().'; checkpoints retained: '.implode(', ', $cleanupPaths));
                 }
             }
         }
@@ -242,7 +244,7 @@ final class WorkspaceUpdater
         // the module/component sources have reached their final state.
         $this->docsRefresher->afterSuccess($backendDir, $progress);
         if ($progress !== null) {
-            $progress('Tous les composants présents ont été traités.');
+            $progress('All present components have been processed.');
         }
     }
 
@@ -290,13 +292,13 @@ final class WorkspaceUpdater
         $manifestPath = $backendDir.'/composer.json';
         $manifest = json_decode((string) file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($manifest)) {
-            throw new \RuntimeException('composer.json invalide.');
+            throw new \RuntimeException('Invalid composer.json.');
         }
         $hook = '@php scripts/symsvel-module-sync.php';
         foreach (['post-install-cmd', 'post-update-cmd'] as $event) {
             $commands = $manifest['scripts'][$event] ?? [];
             if (!is_array($commands) || array_is_list($commands) === false) {
-                throw new \RuntimeException('Scripts Composer incompatibles : '.$event);
+                throw new \RuntimeException('Incompatible Composer scripts: '.$event);
             }
             if (!in_array($hook, $commands, true)) {
                 $commands[] = $hook;
@@ -310,13 +312,13 @@ final class WorkspaceUpdater
         (new \SymSvel\Tooling\Composer\ComposerInterfaceHookPublisher())->publish($backendDir);
         $encoded = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
         if (!is_dir($destinationDir) && !mkdir($destinationDir, 0775, true) && !is_dir($destinationDir)) {
-            throw new \RuntimeException('Impossible de créer '.$destinationDir);
+            throw new \RuntimeException('Unable to create '.$destinationDir);
         }
         if ($existing === null && file_put_contents($destination, $expected) === false) {
-            throw new \RuntimeException('Impossible de publier '.$destination);
+            throw new \RuntimeException('Unable to publish '.$destination);
         }
         if (file_get_contents($manifestPath) !== $encoded && file_put_contents($manifestPath, $encoded) === false) {
-            throw new \RuntimeException('Impossible de mettre à jour composer.json.');
+            throw new \RuntimeException('Unable to update composer.json.');
         }
         // Publish the opt-in transaction entrypoint alongside the existing sync hook.
         $transactionSource = dirname(__DIR__, 2).'/assets/symsvel-composer-transaction.php';
@@ -325,14 +327,14 @@ final class WorkspaceUpdater
             $transactionExpected = file_get_contents($transactionSource);
             $transactionExisting = is_file($transactionDestination) ? file_get_contents($transactionDestination) : null;
             if ($transactionExisting !== null && $transactionExisting !== $transactionExpected) {
-                throw new \RuntimeException('Script de transaction SymSvel modifié localement : '.$transactionDestination);
+                throw new \RuntimeException('Locally modified SymSvel transaction script: '.$transactionDestination);
             }
             if ($transactionExisting === null && file_put_contents($transactionDestination, $transactionExpected) === false) {
-                throw new \RuntimeException('Impossible de publier '.$transactionDestination);
+                throw new \RuntimeException('Unable to publish '.$transactionDestination);
             }
         }
         if ($progress !== null) {
-            $progress('Backend : hooks Composer SymSvel installés.');
+            $progress('Backend: SymSvel Composer hooks installed.');
         }
     }
 
@@ -343,7 +345,10 @@ final class WorkspaceUpdater
             ($this->runner)($command, $cwd);
             return;
         }
-        $process = new Process($command, $cwd);
+        $environment = $command === ['npm', 'run', 'build']
+            ? (new InterfaceApiOrigin())->publish(dirname($cwd).'/backend', basename($cwd))['environment']
+            : [];
+        $process = new Process(NativeCommand::resolve($command), $cwd, $environment);
         $process->setTimeout(900);
         $process->run();
         if (!$process->isSuccessful()) {

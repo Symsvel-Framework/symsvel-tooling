@@ -20,11 +20,11 @@ final class ComponentManifest
             return null;
         }
         if (!is_array($entry) || !is_string($entry['revision'] ?? null) || !is_array($entry['files'] ?? null)) {
-            throw new \RuntimeException('Manifeste composant invalide : '.$component);
+            throw new \RuntimeException('Invalid component manifest: '.$component);
         }
         foreach ($entry['files'] as $path => $hash) {
             if (!is_string($path) || !$this->safeRelativePath($path) || !is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
-                throw new \RuntimeException('Empreinte native invalide : '.$component);
+                throw new \RuntimeException('Invalid native fingerprint: '.$component);
             }
         }
         return $entry;
@@ -34,36 +34,36 @@ final class ComponentManifest
     public function set(string $component, string $revision, array $files, ?string $nativeComposer = null): void
     {
         if (!in_array($component, ['back', 'bo', 'app', 'front'], true)) {
-            throw new \InvalidArgumentException('Composant inconnu.');
+            throw new \InvalidArgumentException('Unknown component.');
         }
         foreach ($files as $path => $hash) {
             if (!is_string($path) || !$this->safeRelativePath($path) || !is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
-                throw new \InvalidArgumentException('Empreinte native invalide : '.$component);
+                throw new \InvalidArgumentException('Invalid native fingerprint: '.$component);
             }
         }
         $all = $this->read();
         $all[$component] = ['revision' => $revision, 'files' => $files];
         if ($component === 'back') {
             if ($nativeComposer === null || !json_decode($nativeComposer, false, 512, JSON_THROW_ON_ERROR) instanceof \stdClass) {
-                throw new \InvalidArgumentException('Référence Composer native de Back obligatoire.');
+                throw new \InvalidArgumentException('Native Back Composer reference required.');
             }
             $all[$component]['composer'] = $nativeComposer;
         }
         $directory = $this->backend.'/.symsvel';
         if (is_link($directory) || (is_dir($directory) === false && !mkdir($directory, 0700, true))) {
-            throw new \RuntimeException('Répertoire manifeste inaccessible.');
+            throw new \RuntimeException('Manifest directory inaccessible.');
         }
         $file = $directory.'/components.json';
         if (is_link($file)) {
-            throw new \RuntimeException('Manifeste symbolique refusé.');
+            throw new \RuntimeException('Symlinked manifest refused.');
         }
         $temp = tempnam($directory, '.components-');
         if ($temp === false) {
-            throw new \RuntimeException('Impossible de préparer le manifeste.');
+            throw new \RuntimeException('Unable to prepare manifest.');
         }
         try {
             if (file_put_contents($temp, json_encode($all, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)) === false || !rename($temp, $file)) {
-                throw new \RuntimeException('Écriture du manifeste impossible.');
+                throw new \RuntimeException('Unable to write manifest.');
             }
         } finally {
             if (is_file($temp)) {
@@ -91,18 +91,18 @@ final class ComponentManifest
     {
         $directory = $this->backend.'/.symsvel';
         if (is_link($directory) || (file_exists($directory) && !is_dir($directory))) {
-            throw new \RuntimeException('Répertoire manifeste non fiable.');
+            throw new \RuntimeException('Untrusted manifest directory.');
         }
         $file = $directory.'/components.json';
         if (is_link($file)) {
-            throw new \RuntimeException('Manifeste symbolique refusé.');
+            throw new \RuntimeException('Symlinked manifest refused.');
         }
         if (!is_file($file)) {
             return [];
         }
         $data = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data) || array_is_list($data) && $data !== []) {
-            throw new \RuntimeException('Manifeste composants invalide.');
+            throw new \RuntimeException('Invalid components manifest.');
         }
         return $data;
     }

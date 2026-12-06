@@ -46,7 +46,7 @@ final class ComponentManifestTest extends TestCase
         ]]);
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Empreinte native invalide');
+        $this->expectExceptionMessage('Invalid native fingerprint');
         (new ComponentManifest($this->backend))->get('app');
     }
 
@@ -58,7 +58,7 @@ final class ComponentManifestTest extends TestCase
                 (new ComponentManifest($this->backend))->get('app');
                 self::fail('Unsafe path accepted: '.json_encode($path));
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('Empreinte native invalide', $error->getMessage());
+                self::assertStringContainsString('Invalid native fingerprint', $error->getMessage());
             }
         }
     }
@@ -102,7 +102,7 @@ final class ComponentManifestTest extends TestCase
             (new ComponentManifest($this->backend))->set('app', 'revision', []);
             self::fail('Symbolic manifest must be rejected.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('symbolique', $error->getMessage());
+            self::assertStringContainsString('Symlinked manifest refused', $error->getMessage());
         }
         self::assertSame('{}', file_get_contents($outside));
     }
@@ -121,14 +121,14 @@ final class ComponentManifestTest extends TestCase
             $manifest->get('app');
             self::fail('Reading a redirected manifest directory must fail.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('non fiable', $error->getMessage());
+            self::assertStringContainsString('Untrusted', $error->getMessage());
         }
 
         try {
             $manifest->set('app', 'replacement', []);
             self::fail('Writing a redirected manifest directory must fail.');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('non fiable', $error->getMessage());
+            self::assertStringContainsString('Untrusted', $error->getMessage());
         }
         self::assertSame('external', json_decode((string) file_get_contents($outside.'/components.json'), true, 512, JSON_THROW_ON_ERROR)['app']['revision']);
     }
@@ -138,7 +138,7 @@ final class ComponentManifestTest extends TestCase
         file_put_contents($this->backend.'/.symsvel', 'not-a-directory');
         $manifest = new ComponentManifest($this->backend);
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('non fiable');
+        $this->expectExceptionMessage('Untrusted');
         $manifest->get('app');
     }
 

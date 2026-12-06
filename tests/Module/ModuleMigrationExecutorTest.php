@@ -43,7 +43,7 @@ PHP;
             (new ModuleMigrationExecutor())->install($backend, $root, $compiled, [], new ModuleMigrationRegistry());
             self::fail('The simulated failure must propagate.');
         } catch (\RuntimeException $exception) {
-            self::assertStringContainsString('rollback incomplet', $exception->getMessage());
+            self::assertStringContainsString('incomplete rollback', $exception->getMessage());
             $journal = json_decode((string) file_get_contents($root.'/.symsvel/migration-recovery.json'), true, 512, JSON_THROW_ON_ERROR);
             self::assertSame('recovering', $journal['state']);
             self::assertSame('DoctrineMigrations\\Version002', $journal['in_flight']);
@@ -55,7 +55,7 @@ PHP;
             self::assertFileDoesNotExist($root.'/.symsvel/migrations.json');
             self::assertFileExists($compiled[0]['path']);
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Récupération de migration en attente');
+            $this->expectExceptionMessage('Pending migration recovery');
             (new ModuleMigrationExecutor())->install($backend, $root, $compiled, [], new ModuleMigrationRegistry());
         } finally {
             foreach (glob($backend.'/*') ?: [] as $path) {
@@ -108,7 +108,7 @@ PHP);
                 (new ModuleMigrationExecutor())->install($backend, $root, $compiled, [], new ModuleMigrationRegistry());
                 self::fail('Expected simulated failure.');
             } catch (\RuntimeException $exception) {
-                self::assertStringContainsString('rollback incomplet', $exception->getMessage());
+                self::assertStringContainsString('incomplete rollback', $exception->getMessage());
             }
             // An in-flight failure requires manual recovery: no file may be removed.
             foreach ($compiled as $migration) {
@@ -157,7 +157,7 @@ PHP);
                 (new ModuleMigrationExecutor())->install($backend, $root, $migrations, [], new ModuleMigrationRegistry());
                 self::fail('Registry write must fail.');
             } catch (\RuntimeException $exception) {
-                self::assertStringContainsString('Installation annulée', $exception->getMessage());
+                self::assertStringContainsString('Installation cancelled', $exception->getMessage());
             }
             self::assertFileExists($migrations[0]['path']);
             self::assertSame('<?php // 001', file_get_contents($migrations[0]['path']));
@@ -193,7 +193,7 @@ PHP);
         }
         try {
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('symbolique interdit');
+            $this->expectExceptionMessage('Recovery directory cannot be a symlink.');
             (new ModuleMigrationExecutor())->install($root, $root, [], [], new ModuleMigrationRegistry());
         } finally {
             unlink($root.'/.symsvel');

@@ -4,13 +4,16 @@ on:
   push:
     branches: [dev, main]
   pull_request:
-    branches: [main]
+    branches: [dev, main]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
+  schedule:
+    - cron: '47 4 * * 1'
 
 # Each GitHub-hosted job has isolated PostgreSQL, MySQL and MariaDB services.
 # Cancel superseded runs for the same branch or PR.
 concurrency:
-  group: tooling-ci-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -50,6 +53,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -59,7 +64,7 @@ jobs:
       - name: Install PostgreSQL 17 and MySQL/MariaDB clients
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y curl ca-certificates gnupg default-mysql-client
+          sudo apt-get install -y curl ca-certificates gnupg default-mysql-client sqlite3
           sudo install -d -m 0755 /usr/share/postgresql-common/pgdg
           key_file="$(mktemp)"
           trap 'rm -f "$key_file"' EXIT
@@ -79,6 +84,9 @@ jobs:
           pg_dump --version
           mysql --version
           mysqldump --version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Validate Composer manifest
         run: composer validate --no-check-publish --no-check-lock
       - name: Install dependencies
@@ -101,6 +109,9 @@ jobs:
           chmod 0600 "$HOME/.my.cnf"
       - name: PHPUnit
         env:
+          npm_config_offline: 'true'
+          npm_config_audit: 'false'
+          npm_config_fund: 'false'
           SYMSVEL_CI_POSTGRES_PASSWORD: symsvel_ci_only
         run: |
           export SYMSVEL_TEST_POSTGRES_URL="$(php -r 'echo "postgresql://symsvel_ci:".rawurlencode(getenv("SYMSVEL_CI_POSTGRES_PASSWORD"))."@127.0.0.1:5432/symsvel_rollback_ci";')"
@@ -110,7 +121,40 @@ jobs:
           mysql --host=127.0.0.1 --port=3307 --protocol=tcp --user=root --password="$SYMSVEL_CI_POSTGRES_PASSWORD" --execute='SELECT 1' symsvel_rollback_ci
           vendor/bin/phpunit --display-warnings --display-skipped --fail-on-warning
 
+      - name: Qualify single document writer with distinct Linux accounts
+        run: |
+          if ! command -v setfacl >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y acl
+          fi
+          bash tests/Fixtures/check-document-storage-owner.sh
+
+      - name: Qualify automatic local document ownership handoff
+        run: bash tests/Fixtures/check-local-document-storage.sh
+      - name: Qualify recovery locks with distinct Linux identities
+        run: bash tests/Fixtures/check-document-recovery-locks.sh
+
+      - name: Checkout qualified optional Documents module
+        uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: 463e876ed12c0bb8c2b285be278c4ac8f84ea66d
+          path: .symdocuments-recovery-ci
+          persist-credentials: false
+      - name: Checkout qualified Users avatar recovery source
+        uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: 3f5f3a79f46b8b5784e905715ee20c82941a3a6b
+          path: .symusers-recovery-ci
+          persist-credentials: false
+      - name: Qualify real document and avatar recovery orchestration
+        run: |
+          composer --working-dir=.symdocuments-recovery-ci install --no-interaction --prefer-dist --no-progress
+          php tests/Fixtures/qualify-document-recovery.php .symdocuments-recovery-ci .symusers-recovery-ci
+
   documentation-navigation:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -132,3 +176,139 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Verify accordion, page anchors and project guides in local HTML
         run: python tests/Fixtures/check-documentation-navigation.py "$RUNNER_TEMP/symsvel-docs"
+
+  windows-documentation:
+    if: github.event_name != 'schedule'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, sodium
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify native document storage volume
+        run: php vendor/bin/phpunit tests/Installation/DocumentStorageProvisionerTest.php --display-skipped --fail-on-warning
+      - name: Verify native maintenance state on Windows
+        run: php vendor/bin/phpunit tests/Installation/TechnicalMaintenanceStateTest.php --display-warnings --fail-on-warning
+      - name: Build real local MkDocs site on Windows
+        run: php tests/Fixtures/build-documentation-site.php "$env:RUNNER_TEMP/symsvel docs"
+      - name: Verify native Composer and npm processes
+        run: php tests/Fixtures/check-windows-processes.php "$env:RUNNER_TEMP/symsvel docs"
+      - name: Verify native Git clone and npm component installation
+        run: php tests/Fixtures/check-windows-component-install.php "$env:RUNNER_TEMP/symsvel docs"
+      - name: Verify Windows source and runtime rollback
+        run: php tests/Fixtures/check-windows-transactions.php "$env:RUNNER_TEMP/symsvel docs"
+      - name: Rebuild and verify dependency cache
+        run: php tests/Fixtures/check-windows-documentation.php "$env:RUNNER_TEMP/symsvel docs"
+      - name: Install Chromium
+        run: |
+          python -m pip install playwright
+          python -m playwright install chromium
+      - name: Verify local navigation
+        run: python tests/Fixtures/check-documentation-navigation.py "$env:RUNNER_TEMP/symsvel docs"
+
+  macos-cleanup:
+    if: github.event_name != 'schedule'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, sodium
+          tools: composer:v2
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Verify native document storage volume
+        run: php vendor/bin/phpunit tests/Installation/DocumentStorageProvisionerTest.php --display-skipped --fail-on-warning
+      - name: Qualify automatic local document ownership handoff on macOS
+        run: bash tests/Fixtures/check-local-document-storage.sh
+      - name: Verify native maintenance state on macOS
+        run: php vendor/bin/phpunit tests/Installation/TechnicalMaintenanceStateTest.php --display-warnings --fail-on-warning
+      - name: Verify deferred cleanup on native macOS filesystem
+        run: vendor/bin/phpunit tests/Update/WorkspaceCleanupRegistryTest.php --display-warnings --fail-on-warning
+
+  native-dictionary-parity:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - name: Check official English and French dictionary parity
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          mkdir -p "$root/backend" "$root/modules"
+          for host in bo app front; do
+            git clone --depth 1 --branch dev "https://github.com/Symsvel-Framework/symsvel-$host.git" "$root/$host"
+          done
+          for module in admins roles acls settings mails auth users languages countries two-factor gdpr tracking; do
+            git clone --depth 1 --branch dev "https://github.com/Symsvel-Framework/symsvel-module-$module.git" "$root/modules/$module"
+          done
+          php tests/Fixtures/check-native-dictionary-parity.php "$root"
+
+  real-svelte-update:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: intl, sodium
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-bo
+          ref: 06956fdfd3932fe2a03d6714349ff3bc0990c7a0
+          path: .qualified-bo
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-app
+          ref: 0b11b915d1fd3ebf87b9237e02aca0c4a2c92960
+          path: .qualified-app
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-front
+          ref: 4b438a10ca31469ac0864d9c6c63bc310d113401
+          path: .qualified-front
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: 48e9fe4ca4337b8ae9d84811fc35827d95a599d7
+          path: .qualified-documents
+          persist-credentials: false
+      - name: Qualify real static interface assembly and late build rollback
+        env:
+          npm_config_audit: 'false'
+          npm_config_fund: 'false'
+        run: php tests/Fixtures/qualify-real-svelte-update.php .qualified-bo .qualified-app .qualified-front .qualified-documents

@@ -39,13 +39,13 @@ final class SymSvelModuleMigrationsRecoveryFinalizeCommand extends Command
         $io = new SymfonyStyle($input, $output);
         try {
             if (!$input->getOption('verified-db')) {
-                throw new \DomainException('Vérifiez manuellement les effets SQL, puis utilisez --verified-db.');
+                throw new \DomainException('Manually verify the SQL effects, then use --verified-db.');
             }
             $workspace = (string) ($input->getOption('workspace') ?? dirname($this->projectDir));
             $directory = rtrim($workspace, '/').'/.symsvel';
             $journal = $directory.'/migration-recovery.json';
             if (is_link($directory) || is_link($journal) || !is_file($journal)) {
-                throw new \RuntimeException('Journal de récupération absent ou invalide.');
+                throw new \RuntimeException('Missing or invalid recovery journal.');
             }
             $data = json_decode((string) file_get_contents($journal), true, 512, JSON_THROW_ON_ERROR);
             if (!is_array($data) || ($data['schema'] ?? null) !== 1
@@ -53,21 +53,21 @@ final class SymSvelModuleMigrationsRecoveryFinalizeCommand extends Command
                 || !is_array($data['planned'] ?? null) || !array_is_list($data['planned'])
                 || !is_array($data['completed'] ?? null) || !array_is_list($data['completed'])
                 || !is_array($data['rolled_back'] ?? null) || !array_is_list($data['rolled_back'])) {
-                throw new \RuntimeException('Journal incohérent : clôture refusée.');
+                throw new \RuntimeException('Inconsistent journal: finalization refused.');
             }
             $inFlight = $data['in_flight'] ?? null;
             if (!is_string($inFlight) || !preg_match('/^DoctrineMigrations\\\\Version[A-Za-z0-9_]+$/', $inFlight)
                 || $input->getOption('migration') !== $inFlight) {
-                throw new \DomainException('Indiquez la version interrompue exacte avec --migration.');
+                throw new \DomainException('Specify the exact interrupted version with --migration.');
             }
             foreach (['planned', 'completed', 'rolled_back'] as $field) {
                 foreach ($data[$field] as $version) {
                     if (!is_string($version) || !preg_match('/^DoctrineMigrations\\\\Version[A-Za-z0-9_]+$/', $version)) {
-                        throw new \RuntimeException('Version Doctrine invalide dans le journal.');
+                        throw new \RuntimeException('Invalid Doctrine version in journal.');
                     }
                 }
                 if (count($data[$field]) !== count(array_unique($data[$field]))) {
-                    throw new \RuntimeException('Versions dupliquées dans le journal.');
+                    throw new \RuntimeException('Duplicate versions in journal.');
                 }
             }
             if (!in_array($inFlight, $data['planned'], true)
@@ -75,7 +75,7 @@ final class SymSvelModuleMigrationsRecoveryFinalizeCommand extends Command
                 || array_diff($data['completed'], $data['planned']) !== []
                 || array_diff($data['rolled_back'], $data['completed']) !== []
                 || array_diff($data['completed'], $data['rolled_back']) !== []) {
-                throw new \RuntimeException('Compensations non terminées ou journal incohérent.');
+                throw new \RuntimeException('Incomplete rollbacks or inconsistent journal.');
             }
             // All planned versions must be absent from Doctrine's executed metadata.
             // This check cannot prove absence of partial SQL changes: --verified-db is mandatory.
@@ -85,7 +85,7 @@ final class SymSvelModuleMigrationsRecoveryFinalizeCommand extends Command
                     [$version],
                 );
                 if ((int) $executed !== 0) {
-                    throw new \RuntimeException('Migration encore enregistrée dans Doctrine : '.$version);
+                    throw new \RuntimeException('Migration still registered in Doctrine: '.$version);
                 }
             }
             // Keep the journal until after the generated files have been removed.
@@ -94,16 +94,16 @@ final class SymSvelModuleMigrationsRecoveryFinalizeCommand extends Command
                 $filename = substr($version, strlen('DoctrineMigrations\\')).'.php';
                 $path = rtrim($this->projectDir, '/').'/migrations/'.$filename;
                 if (is_link($path)) {
-                    throw new \RuntimeException('Fichier de migration symbolique interdit : '.$path);
+                    throw new \RuntimeException('Migration file cannot be a symlink: '.$path);
                 }
                 if (is_file($path) && !unlink($path)) {
-                    throw new \RuntimeException('Impossible de supprimer la migration générée : '.$path);
+                    throw new \RuntimeException('Unable to remove generated migration: '.$path);
                 }
             }
             if (!unlink($journal)) {
-                throw new \RuntimeException('Impossible de clôturer le journal de récupération.');
+                throw new \RuntimeException('Unable to finalize recovery journal.');
             }
-            $io->success('Récupération clôturée après vérification manuelle. Les migrations générées non exécutées ont été retirées.');
+            $io->success('Recovery finalized after manual verification. Unexecuted generated migrations have been removed.');
             return Command::SUCCESS;
         } catch (\Throwable $exception) {
             $io->error($exception->getMessage());

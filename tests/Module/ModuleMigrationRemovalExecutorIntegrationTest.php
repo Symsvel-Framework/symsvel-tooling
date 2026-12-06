@@ -60,7 +60,7 @@ final class ModuleMigrationRemovalExecutorIntegrationTest extends TestCase
                 (new ModuleMigrationRemovalExecutor())->run($root, $root, $url, 'users', false, $fingerprint);
                 self::fail('Expected Doctrine failure.');
             } catch (\RuntimeException $failure) {
-                self::assertStringContainsString('SQL restauré', $failure->getMessage());
+                self::assertStringContainsString('SQL restored', $failure->getMessage());
             }
 
             $query = new Process(['sqlite3', $db, 'SELECT name FROM users LIMIT 1;']);

@@ -38,7 +38,7 @@ final class ComposerRuntimeRollbackTest extends TestCase
                 $runner->run($backend, ['require', 'broken:dev-main']);
                 self::fail('Expected Composer failure.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
             foreach (['bo', 'app', 'front'] as $component) {
                 self::assertSame('original-'.$component, file_get_contents($root.'/'.$component.'/node_modules/pkg/index.js'));

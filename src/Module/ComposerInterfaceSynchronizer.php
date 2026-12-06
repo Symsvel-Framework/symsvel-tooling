@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Module;
 
 use Symfony\Component\Dotenv\Dotenv;
+use SymSvel\Tooling\Installation\InterfaceApiOrigin;
 use SymSvel\Tooling\Process\PhpCliExecutableResolver;
+use SymSvel\Tooling\Process\NativeCommand;
 use Symfony\Component\Process\Process;
 
 final class ComposerInterfaceSynchronizer
@@ -69,11 +71,12 @@ final class ComposerInterfaceSynchronizer
                 echo 'SymSvel: '.strtoupper($scope)." has no Svelte sources yet; skipping build.\n";
                 continue;
             }
-            if (!in_array($scope, $changedScopes, true)) {
+            $configuration = (new InterfaceApiOrigin())->publish($backend, $scope);
+            if (!in_array($scope, $changedScopes, true) && !$configuration['changed']) {
                 continue;
             }
             echo 'SymSvel: building '.strtoupper($scope)."\n";
-            $build = new Process(['npm', 'run', 'build'], $directory);
+            $build = new Process(NativeCommand::resolve(['npm', 'run', 'build']), $directory, $configuration['environment']);
             $build->setTimeout(900);
             $build->run(static function (string $type, string $output): void {
                 echo $output;

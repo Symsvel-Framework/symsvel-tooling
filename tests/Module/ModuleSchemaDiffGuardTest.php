@@ -25,7 +25,7 @@ final class ModuleSchemaDiffGuardTest extends TestCase
     public function testRejectsChangedTables(): void
     {
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('Format de modification DBAL');
+        $this->expectExceptionMessage('Unrecognized DBAL modification format');
         (new ModuleSchemaDiffGuard())->assertSupported($this->diff([], ['orders']));
     }
 

@@ -51,6 +51,15 @@ final class ModuleMigrationVersionCollisionTest extends TestCase
             self::assertArrayNotHasKey($entry['version'], $seen, 'Duplicate reserved migration version: '.$entry['version']);
             $seen[$entry['version']] = $entry['repository'];
         }
+        $ordered = array_keys($seen);
+        $sorted = $ordered;
+        sort($sorted, SORT_STRING);
+        self::assertSame($sorted, $ordered);
+        self::assertSame('symsvel-module-google-login', $seen['Version20261130100001'] ?? null);
+        self::assertSame('symsvel-module-facebook-login', $seen['Version20261130090003'] ?? null);
+        self::assertSame('symsvel-module-facebook-login', $seen['Version20261130090004'] ?? null);
+        self::assertSame('symsvel-module-facebook-login', $seen['Version20261130090005'] ?? null);
+        self::assertSame('symsvel-module-facebook-login', $seen['Version20261130100002'] ?? null);
         self::assertArrayHasKey('Version20261117000001', $seen);
         self::assertSame('symsvel-module-admins', $seen['Version20261117000001']);
         self::assertSame('symsvel-module-users', $seen['Version20261117000002'] ?? null);

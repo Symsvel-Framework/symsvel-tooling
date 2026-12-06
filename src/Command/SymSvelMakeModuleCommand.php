@@ -38,14 +38,14 @@ final class SymSvelMakeModuleCommand extends Command
         $workspace = $input->getOption('workspace');
         if ($workspace === null) {
             if (basename(rtrim($this->projectDir, '/')) !== 'backend') {
-                $io->error('Indiquez --workspace, ou exécutez depuis un backend/ SymSvel.');
+                $io->error('Specify --workspace or run from a SymSvel backend/ directory.');
                 return Command::INVALID;
             }
             $workspace = dirname($this->projectDir);
         }
         try {
             $destination = $this->maker->create((string) $workspace, (string) $input->getArgument('name'), (string) $input->getOption('vendor'), (string) $input->getOption('scopes'));
-            $io->success('Module créé : '.$destination);
+            $io->success('Module created: '.$destination);
             return Command::SUCCESS;
         } catch (\Throwable $exception) {
             $io->error($exception->getMessage());

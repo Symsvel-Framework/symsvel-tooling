@@ -37,7 +37,7 @@ final class SymSvelModuleRemovalMigrationsExecuteCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $confirmation = $input->getOption('confirm');
         if (!is_string($confirmation) || !preg_match('/^[a-f0-9]{64}$/D', $confirmation)) {
-            $io->error('Confirmation obligatoire : fournissez --confirm=<empreinte du plan>.');
+            $io->error('Confirmation required: supply --confirm=<plan fingerprint>.');
             return Command::INVALID;
         }
         $workspace = $input->getOption('workspace');
@@ -46,7 +46,7 @@ final class SymSvelModuleRemovalMigrationsExecuteCommand extends Command
         }
         $databaseUrl = $_SERVER['DATABASE_URL'] ?? $_ENV['DATABASE_URL'] ?? getenv('DATABASE_URL');
         if (!is_string($databaseUrl) || $databaseUrl === '') {
-            $io->error('DATABASE_URL absent : exécution refusée.');
+            $io->error('DATABASE_URL missing: execution refused.');
             return Command::INVALID;
         }
         try {
@@ -58,7 +58,7 @@ final class SymSvelModuleRemovalMigrationsExecuteCommand extends Command
                 (bool) $input->getOption('cascade'),
                 $confirmation,
             );
-            $io->success('Migrations down exécutées et reçus mis à jour. Fichiers du module et dépendances Composer conservés.');
+            $io->success('Down migrations executed and receipts updated. Module files and Composer dependencies retained.');
             return Command::SUCCESS;
         } catch (\Throwable $exception) {
             $io->error($exception->getMessage());

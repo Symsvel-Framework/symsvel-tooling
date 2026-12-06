@@ -7,7 +7,7 @@ use SymSvel\Tooling\Module\ModuleMaker;
 
 $workspace = realpath(__DIR__.'/../../..');
 if ($workspace === false) {
-    fwrite(STDERR, "Workspace SymSvel introuvable.\n");
+    fwrite(STDERR, "SymSvel workspace not found.\n");
     exit(1);
 }
 
@@ -24,13 +24,13 @@ if (count($args) === 1 && in_array($args[0], ['--help', '-h', 'help'], true)) {
     $args = [];
 }
 if ($args === []) {
-    fwrite(STDOUT, "Usage: ./symsvel make:module <nom> [--vendor=<vendor>] [--scopes=bo|app|front|all]\n");
+    fwrite(STDOUT, "Usage: ./symsvel make:module <name> [--vendor=<vendor>] [--scopes=bo|app|front|all]\n");
     exit(0);
 }
 
 $command = array_shift($args);
 if ($command !== 'make:module') {
-    fwrite(STDERR, "Commande inconnue : ".$command."\n");
+    fwrite(STDERR, "Unknown command: ".$command."\n");
     exit(2);
 }
 
@@ -45,18 +45,18 @@ foreach ($args as $arg) {
     } elseif ($name === null && !str_starts_with($arg, '-')) {
         $name = $arg;
     } else {
-        fwrite(STDERR, "Argument inconnu : ".$arg."\n");
+        fwrite(STDERR, "Unknown argument: ".$arg."\n");
         exit(2);
     }
 }
 if ($name === null) {
-    fwrite(STDERR, "Nom de module requis. Usage: ./symsvel make:module <nom>\n");
+    fwrite(STDERR, "Module name required. Usage: ./symsvel make:module <name>\n");
     exit(2);
 }
 
 try {
     $path = (new ModuleMaker())->create($workspace, $name, $vendor, $scopes);
-    fwrite(STDOUT, "Module créé : ".$path."\n");
+    fwrite(STDOUT, "Module created: ".$path."\n");
 } catch (Throwable $exception) {
     fwrite(STDERR, $exception->getMessage()."\n");
     exit(1);

@@ -112,7 +112,7 @@ final class BackendNativeUpdaterTest extends TestCase
     {
         file_put_contents($this->backend.'/native.txt', 'custom');
         $runner = new ComposerTransactionRunner(commandRunner: static function (): void { self::fail('Unexpected Composer call'); });
-        $this->expectExceptionMessage('conflits détectés');
+        $this->expectExceptionMessage('conflicts detected');
         $this->updater($runner)->update($this->backend);
     }
 
@@ -125,7 +125,7 @@ final class BackendNativeUpdaterTest extends TestCase
             $this->updater($runner)->update($this->backend);
             self::fail('Expected rollback');
         } catch (\RuntimeException $error) {
-            self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
         }
         self::assertSame('old', file_get_contents($this->backend.'/native.txt'));
         self::assertSame($original, file_get_contents($this->backend.'/composer.json'));
@@ -200,7 +200,7 @@ final class BackendNativeUpdaterTest extends TestCase
     public function testMissingBackProvenanceRefusesBeforeFetching(): void
     {
         unlink($this->backend.'/.symsvel/components.json');
-        $this->expectExceptionMessage('Provenance native Back absente');
+        $this->expectExceptionMessage('Native Back provenance missing');
         (new BackendNativeUpdater())->update($this->backend);
     }
 
@@ -220,6 +220,132 @@ final class BackendNativeUpdaterTest extends TestCase
         }
         self::assertSame('old', file_get_contents($this->backend.'/native.txt'));
         self::assertSame($provenance, file_get_contents($this->backend.'/.symsvel/components.json'));
+    }
+
+    public function testGlobalUpdatePreparesBackAndInstalledInterfacesBeforeComposer(): void
+    {
+        $remote = $this->interfaceRemote();
+        $this->installInterfaceFixture('bo');
+        $this->installInterfaceFixture('app');
+        $commands = [];
+        $runner = new ComposerTransactionRunner(commandRunner: function (array $command, string $cwd) use (&$commands): void {
+            $commands[] = [basename($cwd), $command];
+            if ($command === ['composer', 'update', '--no-interaction']) {
+                self::assertSame('new', file_get_contents($this->backend.'/native.txt'));
+                self::assertSame('new interface', file_get_contents($this->root.'/bo/native.txt'));
+                self::assertSame('new interface', file_get_contents($this->root.'/app/native.txt'));
+            }
+            if ($command === ['npm', 'run', 'build']) {
+                file_put_contents($cwd.'/build/index.html', 'updated');
+            }
+        });
+        (new BackendNativeUpdater(new ComponentNativeSource([
+            'back' => $this->upstream, 'bo' => $remote, 'app' => $remote,
+        ]), $runner))->updateWorkspace($this->backend);
+        self::assertSame(['backend', ['composer', 'update', '--no-interaction']], $commands[0]);
+        self::assertContains(['bo', ['npm', 'run', 'build']], $commands);
+        self::assertContains(['app', ['npm', 'run', 'build']], $commands);
+        self::assertDirectoryDoesNotExist($this->root.'/front');
+        self::assertSame('keep', file_get_contents($this->backend.'/local.txt'));
+        self::assertSame('custom', file_get_contents($this->root.'/bo/custom.txt'));
+        $manifest = new ComponentManifest($this->backend);
+        self::assertSame(trim($this->git($remote, ['rev-parse', 'HEAD'])), $manifest->get('app')['revision']);
+        self::assertSame(trim($this->git($this->upstream, ['rev-parse', 'HEAD'])), $manifest->get('back')['revision']);
+    }
+
+    public function testGlobalUpdateStillResolvesComposerWhenNativeVersionsAreCurrent(): void
+    {
+        $runner = new ComposerTransactionRunner(commandRunner: static function (): void {});
+        $this->updater($runner)->update($this->backend);
+        $commands = [];
+        $runner = new ComposerTransactionRunner(commandRunner: static function (array $command) use (&$commands): void {
+            $commands[] = $command;
+        });
+        $this->updater($runner)->updateWorkspace($this->backend);
+        self::assertSame([['composer', 'update', '--no-interaction'], ['composer', 'audit', '--locked']], $commands);
+    }
+
+    public function testGlobalConflictInAppPreventsBackAndComposerMutation(): void
+    {
+        $remote = $this->interfaceRemote();
+        $this->installInterfaceFixture('bo');
+        $this->installInterfaceFixture('app');
+        file_put_contents($this->root.'/app/native.txt', 'local edit');
+        $before = file_get_contents($this->backend.'/.symsvel/components.json');
+        $runner = new ComposerTransactionRunner(commandRunner: static function (): void {
+            self::fail('Composer must not run after a native conflict.');
+        });
+        try {
+            (new BackendNativeUpdater(new ComponentNativeSource([
+                'back' => $this->upstream, 'bo' => $remote, 'app' => $remote,
+            ]), $runner))->updateWorkspace($this->backend);
+            self::fail('Expected conflict.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('conflicts detected', $error->getMessage());
+        }
+        self::assertSame('old', file_get_contents($this->backend.'/native.txt'));
+        self::assertSame('old interface', file_get_contents($this->root.'/bo/native.txt'));
+        self::assertSame('local edit', file_get_contents($this->root.'/app/native.txt'));
+        self::assertSame($before, file_get_contents($this->backend.'/.symsvel/components.json'));
+    }
+
+    public function testGlobalBuildFailureRestoresBackAndInterfacesTogether(): void
+    {
+        $remote = $this->interfaceRemote();
+        $this->installInterfaceFixture('bo');
+        $this->installInterfaceFixture('app');
+        $before = file_get_contents($this->backend.'/.symsvel/components.json');
+        $composer = file_get_contents($this->backend.'/composer.json');
+        $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $cwd): void {
+            if ($command === ['npm', 'run', 'build']) {
+                file_put_contents($cwd.'/build/index.html', 'changed');
+                if (basename($cwd) === 'app') {
+                    throw new \RuntimeException('App build failed');
+                }
+            }
+        });
+        try {
+            (new BackendNativeUpdater(new ComponentNativeSource([
+                'back' => $this->upstream, 'bo' => $remote, 'app' => $remote,
+            ]), $runner))->updateWorkspace($this->backend);
+            self::fail('Expected rollback.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('dependencies restored', $error->getMessage());
+        }
+        self::assertSame('old', file_get_contents($this->backend.'/native.txt'));
+        self::assertSame($composer, file_get_contents($this->backend.'/composer.json'));
+        self::assertSame($before, file_get_contents($this->backend.'/.symsvel/components.json'));
+        foreach (['bo', 'app'] as $scope) {
+            self::assertSame('old interface', file_get_contents($this->root.'/'.$scope.'/native.txt'));
+            self::assertSame('old build', file_get_contents($this->root.'/'.$scope.'/build/index.html'));
+        }
+    }
+
+    private function interfaceRemote(): string
+    {
+        $remote = $this->root.'/interface-remote';
+        mkdir($remote);
+        file_put_contents($remote.'/native.txt', 'new interface');
+        file_put_contents($remote.'/package.json', '{}');
+        $this->git($remote, ['init', '-b', 'dev']);
+        $this->git($remote, ['add', '.']);
+        $this->git($remote, ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-m', 'interface']);
+        return $remote;
+    }
+
+    private function installInterfaceFixture(string $scope): void
+    {
+        $directory = $this->root.'/'.$scope;
+        mkdir($directory.'/node_modules', 0700, true);
+        mkdir($directory.'/build');
+        file_put_contents($directory.'/package.json', '{}');
+        file_put_contents($directory.'/native.txt', 'old interface');
+        file_put_contents($directory.'/custom.txt', 'custom');
+        file_put_contents($directory.'/build/index.html', 'old build');
+        (new ComponentManifest($this->backend))->set($scope, 'old-'.$scope, [
+            'native.txt' => hash('sha256', 'old interface'),
+            'package.json' => hash('sha256', '{}'),
+        ]);
     }
 
     private function updater(ComposerTransactionRunner $runner): BackendNativeUpdater

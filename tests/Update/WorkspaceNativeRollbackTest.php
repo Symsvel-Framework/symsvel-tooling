@@ -56,7 +56,7 @@ final class WorkspaceNativeRollbackTest extends TestCase
         ];
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Chemin upstream non fiable : app/nested/native.txt');
+        $this->expectExceptionMessage('Untrusted upstream path: app/nested/native.txt');
         try {
             (new WorkspaceNativeApply())->apply($backend, $prepared);
         } finally {
@@ -99,7 +99,7 @@ final class WorkspaceNativeRollbackTest extends TestCase
             (new WorkspaceNativeApply())->apply($backend, $prepared);
             self::fail('Missing APP upstream must fail after BO application.');
         } catch (\RuntimeException $failure) {
-            self::assertStringContainsString('Source native modifiée depuis le préflight : app/native.txt', $failure->getMessage());
+            self::assertStringContainsString('Native source changed since preflight: app/native.txt', $failure->getMessage());
             self::assertSame('before', file_get_contents($this->root.'/bo/native.txt'));
             $snapshot->restore();
         }

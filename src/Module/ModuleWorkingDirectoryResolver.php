@@ -24,12 +24,12 @@ final class ModuleWorkingDirectoryResolver
                     return ['slug' => $slug, ...$entry];
                 }
             }
-            throw new \InvalidArgumentException('Module SymSvel introuvable : '.$module);
+            throw new \InvalidArgumentException('SymSvel module not found: '.$module);
         }
 
         $current = realpath($workingDirectory);
         if ($current === false || !is_dir($current)) {
-            throw new \InvalidArgumentException('Répertoire courant invalide.');
+            throw new \InvalidArgumentException('Invalid working directory.');
         }
         foreach ($modules as $slug => $entry) {
             $root = realpath($entry['path']);
@@ -38,6 +38,6 @@ final class ModuleWorkingDirectoryResolver
             }
         }
 
-        throw new \InvalidArgumentException('Module non identifié : indiquez son nom ou lancez la commande depuis son dossier.');
+        throw new \InvalidArgumentException('Module not identified: specify its name or run the command from its directory.');
     }
 }

@@ -78,14 +78,24 @@ final class DevDocumentationPublisherTest extends TestCase
         self::assertFileExists($generated.'/06-reference/bo.md');
         self::assertFileExists($generated.'/03-modules/catalogue/index.md');
         self::assertStringContainsString('Installer le Back', (string) file_get_contents($generated.'/index.md'));
-        self::assertStringContainsString('Parcourir les guides', (string) file_get_contents($this->workspace.'/dev-doc/docs/index.md'));
+        self::assertStringNotContainsString('](symsvel/index.md)', (string) file_get_contents($this->workspace.'/dev-doc/docs/index.md'));
         self::assertStringNotContainsString('À compléter.', (string) file_get_contents($this->workspace.'/dev-doc/docs/index.md'));
         self::assertStringContainsString('## Prise en main', (string) file_get_contents($this->workspace.'/dev-doc/docs/index.md'));
         self::assertStringContainsString('symsvel/01-getting-started/setup.md', (string) file_get_contents($this->workspace.'/dev-doc/docs/index.md'));
         $configuration = (string) file_get_contents($this->workspace.'/dev-doc/mkdocs.yml');
         self::assertStringContainsString('name: material', $configuration);
+        self::assertStringContainsString('scheme: default', $configuration);
+        self::assertStringContainsString('scheme: slate', $configuration);
+        self::assertStringContainsString('content.code.copy', $configuration);
+        self::assertStringContainsString('symsvel/assets/theme/symsvel.css', $configuration);
+        self::assertStringContainsString('symsvel-welcome', (string) file_get_contents($this->workspace.'/dev-doc/docs/index.md'));
+        foreach (['mark.png', 'zeko.webp', 'symsvel.css'] as $file) {
+            self::assertFileEquals(dirname(__DIR__, 2).'/resources/documentation/theme/'.$file, $generated.'/assets/theme/'.$file);
+        }
         self::assertStringContainsString('title: Sommaire', $configuration);
         self::assertStringContainsString('nav:', $configuration);
+        self::assertStringNotContainsString('Guides SymSvel: symsvel/index.md', $configuration);
+        self::assertFileExists($generated.'/index.md');
         self::assertStringContainsString('"Prise en main":', $configuration);
         self::assertStringContainsString('"Installer le Back": "symsvel/01-getting-started/setup.md"', $configuration);
         self::assertStringContainsString('"Catalogue : guide": "symsvel/03-modules/catalogue/index.md"', $configuration);
@@ -162,6 +172,40 @@ final class DevDocumentationPublisherTest extends TestCase
         self::assertSame($custom, file_get_contents($root.'/mkdocs.yml'));
     }
 
+    public function testMigratesPreviousUnmarkedMaterialConfiguration(): void
+    {
+        $root = $this->workspace.'/dev-doc';
+        $previous = <<<'YAML'
+site_name: SymSvel - Documentation développeur
+site_url: ''
+docs_dir: docs
+site_dir: site
+use_directory_urls: false
+theme:
+  name: material
+  language: fr
+  font: false
+  features:
+    - toc.follow
+    - navigation.top
+plugins:
+  - search
+  - offline
+markdown_extensions:
+  - toc:
+      title: Sommaire
+      permalink: true
+YAML;
+        file_put_contents($root.'/mkdocs.yml', $previous."\n");
+        file_put_contents($root.'/requirements.txt', "mkdocs>=1.6,<2\nmkdocs-material>=9.6,<10\n");
+        $publisher = new DevDocumentationPublisher();
+        $publisher->synchronize($this->workspace);
+        $config = file_get_contents($root.'/mkdocs.yml');
+        self::assertStringContainsString('symsvel/assets/theme/symsvel.css', $config);
+        $publisher->synchronize($this->workspace);
+        self::assertSame($config, file_get_contents($root.'/mkdocs.yml'));
+    }
+
     public function testPreservesCustomPythonRequirementsAndTheirConfiguration(): void
     {
         $root = $this->workspace.'/dev-doc';
@@ -182,7 +226,7 @@ final class DevDocumentationPublisherTest extends TestCase
         $generated = $this->workspace.'/dev-doc/docs/symsvel';
         file_put_contents($generated.'/.generated-by-symsvel', 'untrusted');
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('personnalisé');
+        $this->expectExceptionMessage('Custom docs/symsvel directory');
         $publisher->synchronize($this->workspace);
     }
 
@@ -197,7 +241,7 @@ final class DevDocumentationPublisherTest extends TestCase
             $publisher->synchronize($this->workspace);
             self::fail('Invalid image must not be published.');
         } catch (\RuntimeException $e) {
-            self::assertStringContainsString('Image documentaire invalide', $e->getMessage());
+            self::assertStringContainsString('Invalid documentation image: 01-getting-started/images/bad.png', $e->getMessage());
             self::assertSame($before, file_get_contents($generated.'/index.md'));
         }
     }
@@ -206,7 +250,7 @@ final class DevDocumentationPublisherTest extends TestCase
     {
         symlink($this->workspace.'/admin-doc', $this->workspace.'/dev-doc/docs/symsvel');
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('symbolique');
+        $this->expectExceptionMessage('symlinked MkDocs destination');
         (new DevDocumentationPublisher())->synchronize($this->workspace);
     }
 }

@@ -13,15 +13,15 @@ final class ModuleSchemaDiffGuard
     public function assertSupported(object $diff): void
     {
         if (!method_exists($diff, 'getCreatedTables') || !method_exists($diff, 'getDroppedTables') || !method_exists($diff, 'getAlteredTables')) {
-            throw new \DomainException('Format de diff Doctrine non reconnu.');
+            throw new \DomainException('Unrecognized Doctrine diff format.');
         }
 
         foreach (['getCreatedSchemas', 'getDroppedSchemas', 'getCreatedSequences', 'getDroppedSequences', 'getAlteredSequences'] as $method) {
             if (!method_exists($diff, $method)) {
-                throw new \DomainException('Format de diff Doctrine non reconnu : '.$method);
+                throw new \DomainException('Unrecognized Doctrine diff format: '.$method);
             }
             if ($diff->{$method}() !== []) {
-                throw new \DomainException('Opération sur schéma ou séquence non prise en charge : '.$method);
+                throw new \DomainException('Unsupported schema or sequence operation: '.$method);
             }
         }
 
@@ -31,17 +31,17 @@ final class ModuleSchemaDiffGuard
             $supported = ['getChangedColumns', 'getDroppedColumns', 'getDroppedIndexes', 'getDroppedForeignKeys'];
             foreach ([...$allowed, ...$supported, ...$forbidden] as $method) {
                 if (!method_exists($tableDiff, $method)) {
-                    throw new \DomainException('Format de modification DBAL non reconnu : '.$method);
+                    throw new \DomainException('Unrecognized DBAL modification format: '.$method);
                 }
             }
             foreach ($forbidden as $method) {
                 if ($tableDiff->{$method}() !== []) {
-                    throw new \DomainException('Modification destructive ou ambiguë interdite : '.$method);
+                    throw new \DomainException('Destructive or ambiguous modification refused: '.$method);
                 }
             }
             foreach ($tableDiff->getAddedColumns() as $column) {
                 if ($column->getNotnull() && $column->getDefault() === null) {
-                    throw new \DomainException('Nouvelle colonne NOT NULL sans valeur par défaut interdite : '.$column->getName());
+                    throw new \DomainException('New NOT NULL column without a default value refused: '.$column->getName());
                 }
             }
         }

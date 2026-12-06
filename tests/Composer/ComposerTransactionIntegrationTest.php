@@ -55,7 +55,7 @@ final class ComposerTransactionIntegrationTest extends TestCase
                 }))->run($backend, ['require', 'symsvel-test/broken-module:1.0.0', '--no-interaction']);
                 self::fail('Expected injected Composer failure.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
 
             self::assertSame($originalJson, file_get_contents($backend.'/composer.json'));
@@ -116,7 +116,7 @@ final class ComposerTransactionIntegrationTest extends TestCase
                 }))->run($backend, ['update', 'symsvel-test/versioned-module', '--no-interaction']);
                 self::fail('Expected injected Composer failure.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
             self::assertSame($originalLock, file_get_contents($backend.'/composer.lock'));
             $installed = json_decode((string) file_get_contents($backend.'/vendor/composer/installed.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -174,7 +174,7 @@ final class ComposerTransactionIntegrationTest extends TestCase
                 }))->run($backend, ['remove', 'symsvel-test/removable-module', '--no-interaction']);
                 self::fail('Expected injected Composer failure.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
             self::assertSame($originalJson, file_get_contents($backend.'/composer.json'));
             self::assertSame($originalLock, file_get_contents($backend.'/composer.lock'));
@@ -308,7 +308,7 @@ final class ComposerTransactionIntegrationTest extends TestCase
                 $runner->run($backend, ['require', 'symsvel-framework/module-demo:dev-main', '--no-interaction']);
                 self::fail('Expected injected failure.');
             } catch (\RuntimeException $error) {
-                self::assertStringContainsString('dépendances restaurées', $error->getMessage());
+                self::assertStringContainsString('dependencies restored', $error->getMessage());
             }
             self::assertSame($originalJson, file_get_contents($backend.'/composer.json'));
             self::assertSame($originalLock, file_get_contents($backend.'/composer.lock'));

@@ -21,6 +21,7 @@ Depuis `backend/`, préfixer les commandes par `php bin/console` :
 | --- | --- |
 | `symsvel:make:module <name>` | Génération avec ModuleMaker |
 | `symsvel:module:plan` | Prévisualisation des modules |
+| `symsvel:cleanup` | Reprendre le nettoyage des seuls checkpoints de transactions terminées |
 | `symsvel:module:sync` | Inventaire et carte des Bundles |
 | `symsvel:module:sync:svelte` | Synchronisation des ressources Svelte |
 | `symsvel:module:migrations:compile` | Compilation des migrations |
@@ -81,3 +82,21 @@ Les deux écrivains Composer publient maintenant les **seules métadonnées tech
 L'API de publication BO est uniquement disponible en environnement Symfony \`dev\`, aux requêtes locales (loopback), derrière les ACL \`languages.manage\`. Aucun endpoint d'écriture de sources ne doit être publié en production. L'écrivain vérifie les composants installés, les répertoires réels et l'absence de liens symboliques dans le chemin cible avant d'écrire \`<workspace>/<scope>/src/lib/i18n/generated/<language>.ts\`. Un fichier existant doit contenir la signature de génération SymSvel, sinon l'écriture est refusée. L'écriture est atomique (temporaire + renommage), idempotente et ne lance pas de build. Les chemins hors composants connus et les codes langue non conformes sont refusés. Les secrets et autres fichiers de l'application ne sont jamais traités.
 
 Le test \`TranslationFilePublisherTest\` contrôle publication, remplacement, absence de changement, refus de fichier personnalisé, symlinks et traversée de répertoires. La synchronisation des composants et la publication des traductions sont deux registres indépendants : le synchroniseur des sources de modules ne doit pas supprimer les traductions générées. Après validation du CT, la CD build SvelteKit à partir des fichiers versionnés ; une simple écriture n'actualise pas les bundles existants. Le mapping de dossiers renommés n'est pas encore pris en charge par ce premier écrivain, qui exige le répertoire \`backend\` et les composants nommés \`bo/app/front\` au même niveau.
+
+## Technical output language
+
+In accordance with ADR 0012, the native Tooling console commands use English for help, progress, warnings and errors, including installation, module synchronization, migration compilation and recovery, removal, cleanup and Setup finalization. Command names, options, exit codes, JSON keys, migration journal states and confirmation fingerprints are unchanged. External process output and application-facing translations are not rewritten. Lower-level service diagnostics are audited separately.
+
+The regression assertions for missing database configuration and mandatory removal confirmation verify the English diagnostics while preserving the original refusal behavior.
+
+The lower-level Svelte and Composer route synchronization services and Svelte ownership registry now emit English diagnostics as well. Generated application content, translation dictionaries, registry keys and conflict refusal behavior remain unchanged.
+
+Schema generation services also emit English technical diagnostics (ADR 0012), without changing the generated migrations or supported schema operations.
+
+Removal planning, confirmation and authorization, migration removal planning and table ownership diagnostics are emitted in English (ADR 0012). Confirmation fingerprints, cascade checks, retained module protections and refusal to proceed with pending recovery remain unchanged.
+
+SQL removal execution, table backup and recovery transaction diagnostics are also emitted in English (ADR 0012). SQL rollback, journal states, receipt verification and manual cleanup requirements are unchanged.
+
+ModuleMaker validation and filesystem errors are emitted in English (ADR 0012). Generated templates, scope selection, Composer licence selection and rollback behavior are unchanged. Regression tests also verify diagnostics for invalid names and scopes and duplicate module creation.
+
+The standalone module launcher and remaining Composer publication services emit English help and technical diagnostics. Existing commands, options and behavior are unchanged.
