@@ -121,6 +121,11 @@ jobs:
           mysql --host=127.0.0.1 --port=3307 --protocol=tcp --user=root --password="$SYMSVEL_CI_POSTGRES_PASSWORD" --execute='SELECT 1' symsvel_rollback_ci
           vendor/bin/phpunit --display-warnings --display-skipped --fail-on-warning
 
+      - name: Measure verified transaction overhead on an isolated large workspace
+        run: |
+          php tests/Fixtures/benchmark-workspace-transaction.php commit
+          php tests/Fixtures/benchmark-workspace-transaction.php rollback
+
       - name: Qualify single document writer with distinct Linux accounts
         run: |
           if ! command -v setfacl >/dev/null 2>&1; then
