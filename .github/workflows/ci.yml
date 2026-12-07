@@ -316,3 +316,72 @@ jobs:
           npm_config_audit: 'false'
           npm_config_fund: 'false'
         run: php tests/Fixtures/qualify-real-svelte-update.php .qualified-bo .qualified-app .qualified-front .qualified-documents
+
+
+  assembled-recovery:
+    # Cross-repository qualification with the real Back and standalone CLI.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-back
+          ref: 58ce6c2b63f8dc9ea78612cb0eca42f16a5997aa
+          path: .qualified-recovery-back
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-cli
+          ref: a5971828078386b6a6e9234a3d937654e2884fe5
+          path: .qualified-recovery-cli
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-core
+          ref: dev
+          path: .qualified-recovery-core
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-settings
+          ref: dev
+          path: .qualified-recovery-settings
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl, fileinfo
+          tools: composer:v2
+          coverage: none
+      - name: Assemble native Back and exercise the real CLI recovery path
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE"
+          workspace="$(mktemp -d)"
+          trap 'rm -rf -- "$workspace"' EXIT
+          target="$workspace/backend"
+          mkdir "$target"
+          git -C "$root/.qualified-recovery-back" archive HEAD | tar -x -C "$target"
+          rm -f "$target/composer.lock"
+          php "$root/.qualified-recovery-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --prepare bo-only
+          php "$root/.qualified-recovery-back/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$root/.qualified-recovery-core" "$root" "$root/.qualified-recovery-settings"
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          command -v sqlite3
+          composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+          composer --working-dir="$target" audit --locked
+          composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
+          composer --working-dir="$target" dump-autoload --no-interaction
+          test -L "$target/vendor/symsvel-framework/tooling"
+          test "$(realpath "$target/vendor/symsvel-framework/tooling")" = "$root"
+          expected="$(git -C "$root" rev-parse HEAD)"
+          php -r '$lock=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); $packages=array_column(array_merge($lock["packages"],$lock["packages-dev"]),null,"name"); $dist=$packages["symsvel-framework/tooling"]["dist"]??[]; if (($dist["type"]??null)!=="path"||($dist["reference"]??null)!==$argv[2]) throw new RuntimeException("Unexpected Tooling source");' "$target/composer.lock" "$expected"
+          composer --working-dir="$root/.qualified-recovery-cli" install --no-interaction --no-plugins --no-scripts --prefer-dist --no-progress
+          php "$root/tests/Fixtures/qualify-assembled-recovery.php" "$target" "$root/.qualified-recovery-cli/bin/symsvel"
