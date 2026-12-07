@@ -219,13 +219,25 @@ final class WorkspaceDatabaseBackupTest extends TestCase
         mkdir($root);
         $database = $root.'/database.sqlite';
         $url = 'sqlite://'.$database;
-        $this->sql($database, "CREATE TABLE example (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO example VALUES (1, 'initial');");
-        $backup = new WorkspaceDatabaseBackup();
+        $this->sql($database, "PRAGMA journal_mode=WAL; PRAGMA user_version=7; PRAGMA application_id=42; CREATE TABLE example (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO example VALUES (1, 'initial');");
+        $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
         $checkpoint = null;
         try {
             $checkpoint = $backup->capture($root, $url);
-            $this->sql($database, "UPDATE example SET name = 'modified'; INSERT INTO example VALUES (2, 'new'); CREATE TABLE unexpected (id INTEGER); INSERT INTO unexpected VALUES (7);");
+            $this->sql($database, "PRAGMA user_version=8; PRAGMA application_id=43; UPDATE example SET name = 'modified'; INSERT INTO example VALUES (2, 'new'); CREATE TABLE unexpected (id INTEGER); INSERT INTO unexpected VALUES (7);");
+            self::assertSame('7', $checkpoint['integrity']['user_version']);
+            self::assertSame('42', $checkpoint['integrity']['application_id']);
+            $wrong = $checkpoint;
+            $wrong['integrity']['sha3'] = str_repeat('0', 64);
+            try {
+                $backup->restore($url, $wrong);
+                self::fail('Mismatched SQLite logical fingerprint accepted.');
+            } catch (\RuntimeException) {
+                self::assertSame('modified', trim($this->sql($database, 'SELECT name FROM example WHERE id=1;')));
+                self::assertFileExists($checkpoint['path']);
+            }
             $backup->restore($url, $checkpoint);
+            self::assertSame($checkpoint['integrity'], \SymSvel\Tooling\Update\WorkspaceSqliteIntegrity::fingerprint($database));
             self::assertSame('initial', trim($this->sql($database, 'SELECT name FROM example;')));
             self::assertSame('1', trim($this->sql($database, 'SELECT COUNT(*) FROM example;')));
             self::assertSame('0', trim($this->sql($database, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='unexpected';")));

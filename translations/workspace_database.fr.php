@@ -13,4 +13,6 @@ return [
     'recovery_evidence_failed' => 'Impossible de conserver les preuves de récupération BDD. Conservez le checkpoint transactionnel pour vérification manuelle.',
     'recovery_archive_changed' => 'Le checkpoint BDD est absent, dangereux ou altéré. Restauration refusée ; conservez les preuves.',
     'recovery_cleanup_pending' => 'Les preuves de récupération BDD sont non résolues ou invalides. Nettoyage du checkpoint refusé.',
+    'sqlite_integrity_failed' => 'Impossible de vérifier l’intégrité de la base SQLite. Conservez tout checkpoint transactionnel pour vérification manuelle.',
+    'sqlite_integrity_mismatch' => 'Le contenu logique SQLite diffère du checkpoint qualifié. La restauration ne peut pas être certifiée ; conservez les preuves.',
 ];

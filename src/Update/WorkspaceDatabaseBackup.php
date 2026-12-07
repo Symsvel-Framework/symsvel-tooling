@@ -15,7 +15,7 @@ final class WorkspaceDatabaseBackup
 {
     public function __construct(private readonly bool $strictDevelopmentRouting = false) {}
 
-    /** @return array{driver: string, path: string, identity?: list<string>} */
+    /** @return array{driver: string, path: string, identity?: list<string>, integrity?: array{sha3:string,user_version:string,application_id:string}} */
     public function capture(string $backend, string $databaseUrl, ?array $expectedIdentity = null, ?string $transactionDirectory = null): array
     {
         $parts = $this->parse($databaseUrl);
@@ -65,6 +65,9 @@ final class WorkspaceDatabaseBackup
                 throw new \RuntimeException('Empty database checkpoint.');
             }
             $checkpoint = ['driver' => $driver, 'path' => $path];
+            if ($this->strictDevelopmentRouting && $driver === 'sqlite') {
+                $checkpoint['integrity'] = WorkspaceSqliteIntegrity::fingerprint($path);
+            }
             if ($identity !== null) {
                 WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
                 $checkpoint['identity'] = $identity;
@@ -76,7 +79,7 @@ final class WorkspaceDatabaseBackup
         }
     }
 
-    /** @param array{driver: string, path: string, identity?: list<string>} $checkpoint */
+    /** @param array{driver: string, path: string, identity?: list<string>, integrity?: array{sha3:string,user_version:string,application_id:string}} $checkpoint */
     public function restore(string $databaseUrl, array $checkpoint): void
     {
         if (is_link($checkpoint['path']) || !is_file($checkpoint['path']) || filesize($checkpoint['path']) === 0) {
@@ -96,7 +99,18 @@ final class WorkspaceDatabaseBackup
             WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
         }
         if ($driver === 'sqlite') {
+            $integrity = null;
+            if ($this->strictDevelopmentRouting) {
+                $integrity = $checkpoint['integrity'] ?? [];
+                if (!is_array($integrity) || $integrity === []) {
+                    throw WorkspaceDatabaseEnvironment::error('sqlite_integrity_failed');
+                }
+                WorkspaceSqliteIntegrity::assertMatches($integrity, WorkspaceSqliteIntegrity::fingerprint($checkpoint['path']));
+            }
             $this->run(['sqlite3', $this->sqlitePath($parts), '.restore '.$this->sqliteShellPath($checkpoint['path'])]);
+            if ($integrity !== null) {
+                WorkspaceSqliteIntegrity::assertMatches($integrity, WorkspaceSqliteIntegrity::fingerprint($this->sqlitePath($parts)));
+            }
         } elseif ($driver === 'postgresql') {
             // Restore at DATABASE level, not object level: --create --clean
             // drops the target database, including objects absent from the dump.
@@ -183,7 +197,7 @@ final class WorkspaceDatabaseBackup
             '--batch', '--raw', '--skip-column-names', ...$connection, '--database='.$database, '--execute='.$query], $env);
     }
 
-    /** @param array{driver: string, path: string, identity?: list<string>} $checkpoint */
+    /** @param array{driver: string, path: string, identity?: list<string>, integrity?: array{sha3:string,user_version:string,application_id:string}} $checkpoint */
     public function discard(array $checkpoint): void
     {
         if (is_file($checkpoint['path']) && !unlink($checkpoint['path'])) {

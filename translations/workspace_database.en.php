@@ -13,4 +13,6 @@ return [
     'recovery_evidence_failed' => 'Unable to persist database recovery evidence. Preserve the transaction checkpoint for manual verification.',
     'recovery_archive_changed' => 'The database checkpoint is missing, unsafe or altered. Restoration refused; preserve the evidence.',
     'recovery_cleanup_pending' => 'Database recovery evidence is unresolved or invalid. Checkpoint cleanup refused.',
+    'sqlite_integrity_failed' => 'Unable to verify SQLite database integrity. Preserve any transaction checkpoint for manual verification.',
+    'sqlite_integrity_mismatch' => 'SQLite logical contents differ from the qualified checkpoint. Restoration cannot be certified; preserve the evidence.',
 ];

@@ -103,3 +103,7 @@ EN: the MySQL/MariaDB interruption test monitors the server without selecting th
 FR (lot 3b.2, draft) : qualification PostgreSQL par interruption réelle pendant COPY et SQLite par refus de restauration native sous verrou exclusif. Les deux tests exigent la conservation des preuves et le refus de nouvelle transaction. L'arrêt brutal en cours de copie SQLite reste à qualifier séparément.
 
 EN (lot 3b.2, draft): PostgreSQL native COPY interruption and SQLite native restore refusal under an exclusive lock. Both require retained evidence and refusal of new transactions. Mid-copy SQLite termination remains a separate qualification.
+
+FR (lot 3c.1, draft) : les restaurations SQLite de développement exigent désormais integrity_check et comparaison SHA3 logique native du schéma/données, user_version et application_id. Une divergence refuse la certification et conserve le checkpoint. Coût des scans et intégrité des moteurs réseau restent à qualifier.
+
+EN (lot 3c.1, draft): development SQLite restoration now requires integrity_check and native logical SHA3 schema/data, user_version and application_id comparison. Mismatch refuses certification and retains evidence. Scan cost and network engine integrity remain pending.

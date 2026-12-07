@@ -27,7 +27,7 @@ final class WorkspaceDatabaseRecoveryJournal
         $this->publish();
     }
 
-    /** @param array{driver:string,path:string,identity?:list<string>} $checkpoint */
+    /** @param array{driver:string,path:string,identity?:list<string>,integrity?:array{sha3:string,user_version:string,application_id:string}} $checkpoint */
     public function captured(array $checkpoint): void
     {
         $path = $checkpoint['path'];
@@ -41,11 +41,12 @@ final class WorkspaceDatabaseRecoveryJournal
             'driver' => $checkpoint['driver'],
             'sha256' => $hash,
             'identity' => $checkpoint['identity'] ?? null,
+            'integrity' => $checkpoint['integrity'] ?? null,
         ];
         $this->transition('capturing', 'captured');
     }
 
-    /** @param array{driver:string,path:string,identity?:list<string>} $checkpoint */
+    /** @param array{driver:string,path:string,identity?:list<string>,integrity?:array{sha3:string,user_version:string,application_id:string}} $checkpoint */
     public function beforeRestore(array $checkpoint): void
     {
         $this->assertArchivePath($checkpoint['path']);
@@ -53,6 +54,7 @@ final class WorkspaceDatabaseRecoveryJournal
         if (!is_array($saved) || $saved['file'] !== basename($checkpoint['path'])
             || $saved['driver'] !== $checkpoint['driver']
             || $saved['identity'] !== ($checkpoint['identity'] ?? null)
+            || $saved['integrity'] !== ($checkpoint['integrity'] ?? null)
             || hash_file('sha256', $checkpoint['path']) !== $saved['sha256']) {
             throw WorkspaceDatabaseEnvironment::error('recovery_archive_changed');
         }
