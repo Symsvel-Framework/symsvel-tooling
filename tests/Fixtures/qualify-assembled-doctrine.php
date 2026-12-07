@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+use Symfony\Component\Process\Process;
+use SymSvel\Tooling\Update\WorkspaceDatabaseBackup;
+use SymSvel\Tooling\Update\WorkspaceDatabaseEnvironment;
+use SymSvel\Tooling\Update\WorkspaceDatabaseTarget;
+use SymSvel\Tooling\Update\WorkspaceDoctrineConnectionProbe;
+use SymSvel\Tooling\Update\WorkspaceSqlIdentity;
+
+function check(bool $condition, string $reason): void
+{
+    if (!$condition) {
+        throw new LogicException($reason);
+    }
+}
+
+$backend = realpath($argv[1] ?? '');
+check(getenv('GITHUB_ACTIONS') === 'true' && getenv('RUNNER_ENVIRONMENT') === 'github-hosted'
+    && PHP_OS_FAMILY === 'Linux' && $argc === 2 && $backend !== false
+    && basename($backend) === 'backend' && is_file($backend.'/vendor/autoload_runtime.php')
+    && is_file($backend.'/recovery-qualification.sqlite')
+    && is_file($backend.'/.env.local') && getenv('SYMSVEL_CI_POSTGRES_PASSWORD') === 'symsvel_ci_only',
+    'qualification.isolated_assembly_required');
+require $backend.'/vendor/autoload.php';
+
+$probe = new WorkspaceDoctrineConnectionProbe();
+$environment = new WorkspaceDatabaseEnvironment();
+$effective = $environment->resolve($backend);
+$target = $environment->checkpointTarget($effective, true, false, $backend);
+check($target !== null && $target->databaseFiles()[0] === $backend.'/recovery-qualification.sqlite',
+    'qualification.sqlite_effective_target');
+check($probe->required($backend, true), 'qualification.probe_required');
+check($probe->assertMatches($backend, $target, true, true) === null, 'qualification.sqlite_parameters');
+$backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
+// Fixture-only observation of the exact native client identity code. No dump,
+// schema changes or database restore are necessary to verify this contract.
+$nativeIdentity = new ReflectionMethod(WorkspaceDatabaseBackup::class, 'readIdentity');
+
+$password = rawurlencode((string) getenv('SYMSVEL_CI_POSTGRES_PASSWORD'));
+foreach (['postgresql' => 5432, 'mysql' => 3306, 'mariadb' => 3307] as $driver => $port) {
+    $postgres = $driver === 'postgresql';
+    $user = $postgres ? 'symsvel_ci' : 'root';
+    // MariaDB uses the native mysql Doctrine DSN, as the real Setup does.
+    $scheme = $postgres ? 'postgresql' : 'mysql';
+    $url = $scheme.'://'.$user.':'.$password.'@127.0.0.1:'.$port.'/symsvel_rollback_ci';
+    $target = WorkspaceDatabaseTarget::fromUrl($url, $backend);
+    $expected = $probe->assertMatches($backend, $target, true, true);
+    check(is_array($expected) && ($expected[0] ?? null) === 'symsvel_rollback_ci', 'qualification.doctrine_identity.'.$driver);
+    $actual = $nativeIdentity->invoke($backup, parse_url($target->checkpointUrl()), $scheme);
+    check(is_array($actual), 'qualification.native_identity.'.$driver);
+    WorkspaceSqlIdentity::assertMatches($expected, $actual);
+    if ($driver === 'mariadb') {
+        check(stripos($expected[4], 'MariaDB') !== false, 'qualification.mariadb_server');
+    }
+    echo $driver.': real Doctrine connection and native client identity match'.PHP_EOL;
+}
+
+// Re-use the native cache-only path; verify SQLite again after booting the
+// three network connections with the same compiled container and pinned URLs.
+$cache = new Process([PHP_BINARY, 'scripts/symsvel-module-precache.php', '--cache-only'], $backend, timeout: 60);
+$cache->mustRun();
+$target = $environment->checkpointTarget($environment->resolve($backend), true, false, $backend);
+check($target !== null && $probe->assertMatches($backend, $target, true, true) === null,
+    'qualification.sqlite_after_cache_refresh');
+echo "SQLite: real Runtime and Doctrine connection parameters match before and after native cache refresh\n";

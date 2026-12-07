@@ -335,6 +335,38 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: symsvel_ci
+          POSTGRES_PASSWORD: symsvel_ci_only
+          POSTGRES_DB: symsvel_rollback_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U symsvel_ci -d symsvel_rollback_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: symsvel_ci_only
+          MYSQL_DATABASE: symsvel_rollback_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -psymsvel_ci_only"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: symsvel_ci_only
+          MARIADB_DATABASE: symsvel_rollback_ci
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v5
         with:
@@ -366,12 +398,17 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl, fileinfo
+          extensions: ctype, iconv, intl, pdo_sqlite, pdo_pgsql, pdo_mysql, sodium, curl, fileinfo
           tools: composer:v2
           coverage: none
+      - name: Install native SQL identity clients
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client default-mysql-client sqlite3
       - name: Assemble native Back and exercise the real CLI recovery path
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
+          SYMSVEL_CI_POSTGRES_PASSWORD: symsvel_ci_only
         run: |
           set -euo pipefail
           root="$GITHUB_WORKSPACE"
@@ -395,3 +432,17 @@ jobs:
           php -r '$lock=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); $packages=array_column(array_merge($lock["packages"],$lock["packages-dev"]),null,"name"); $dist=$packages["symsvel-framework/tooling"]["dist"]??[]; if (($dist["type"]??null)!=="path"||($dist["reference"]??null)!==$argv[2]) throw new RuntimeException("Unexpected Tooling source");' "$target/composer.lock" "$expected"
           composer --working-dir="$root/.qualified-recovery-cli" install --no-interaction --no-plugins --no-scripts --prefer-dist --no-progress
           php "$root/tests/Fixtures/qualify-assembled-recovery.php" "$target" "$root/.qualified-recovery-cli/bin/symsvel"
+          cat > "$target/.env.local" <<'ENV'
+          APP_ENV=dev
+          APP_DEBUG=0
+          APP_SECRET=symsvel-recovery-qualification-only
+          DATABASE_URL="sqlite:///%kernel.project_dir%/recovery-qualification.sqlite"
+          SYMSVEL_BO_ORIGIN="https://bo.qualification.test"
+          SYMSVEL_APP_ORIGIN="https://app.qualification.test"
+          SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
+          SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test
+
+          ENV
+          php "$target/scripts/symsvel-module-precache.php"
+          php "$root/.qualified-recovery-back/tests/Fixtures/Deployment/activate-maintenance-assembly.php" "$target"
+          php "$root/tests/Fixtures/qualify-assembled-doctrine.php" "$target"
