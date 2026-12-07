@@ -71,7 +71,7 @@ final class WorkspaceSqlClientRouting
     public static function mysqlClientOptions(string $client): array
     {
         try {
-            $process = new Process([$client, '--no-defaults', '--help']);
+            $process = new Process([$client, '--no-defaults', '--help'], null, self::mysqlEnvironment(''));
             $process->setTimeout(15);
             $process->run();
             if (!$process->isSuccessful()) {
@@ -81,10 +81,19 @@ final class WorkspaceSqlClientRouting
             $options = ['--no-defaults'];
             if (str_contains($help, '--no-login-paths')) {
                 $options[] = '--no-login-paths';
-            } elseif (!preg_match('/MariaDB/i', $help)) {
-                // Older clients without a verifiable login-path exclusion
-                // must not perform an unattended destructive restore.
-                throw new \RuntimeException();
+            } else {
+                $version = new Process([$client, '--no-defaults', '--version'], null, self::mysqlEnvironment(''));
+                $version->setTimeout(15);
+                $version->run();
+                $banner = $version->getOutput();
+                // MySQL 8.0's my_default_get_login_file() returns false for
+                // an explicitly empty MYSQL_TEST_LOGIN_FILE. Unlike unsetting
+                // it, this prevents falling back to HOME/.mylogin.cnf.
+                // MariaDB does not read MySQL's encrypted login file.
+                if (!$version->isSuccessful() || (!preg_match('/MariaDB/i', $banner)
+                    && !preg_match('/\bVer\s+8\.0\.\d+\b/i', $banner))) {
+                    throw new \RuntimeException();
+                }
             }
             if ($client === 'mysqldump' && str_contains($help, '--column-statistics')) {
                 $options[] = '--column-statistics=0';
@@ -104,7 +113,8 @@ final class WorkspaceSqlClientRouting
             'MYSQL_TCP_PORT' => false,
             'MYSQL_UNIX_PORT' => false,
             'MYSQL_GROUP_SUFFIX' => false,
-            'MYSQL_TEST_LOGIN_FILE' => false,
+            // Explicit empty value, not false (which would unset it).
+            'MYSQL_TEST_LOGIN_FILE' => '',
             'MARIADB_GROUP_SUFFIX' => false,
         ];
     }

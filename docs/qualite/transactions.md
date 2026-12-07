@@ -79,3 +79,7 @@ EN (lot 2b.2b, draft): effective Doctrine connection parameters are compared via
 FR (lot 2c.1, draft) : les checkpoints de développement utilisent des clients à routage explicite ; les overrides libpq non qualifiés sont refusés, les fichiers de configuration MySQL/MariaDB ne pilotent plus les opérations, le transport TCP/socket est explicite. Production inchangée. Identité physique SQL et qualification Back assemblé restent à valider.
 
 EN (lot 2c.1, draft): development checkpoints use explicit native client routing; unqualified libpq overrides are refused, MySQL/MariaDB option files no longer control operations, and TCP/socket transport is explicit. Production unchanged. Physical SQL identity and assembled Back qualification remain pending.
+
+FR : les clients MySQL 8.0 sans --no-login-paths utilisent MYSQL_TEST_LOGIN_FILE explicitement vide pour empêcher la lecture de .mylogin.cnf, conformément au code natif MySQL 8.0.46. Les clients non qualifiés restent refusés.
+
+EN: MySQL 8.0 clients without --no-login-paths receive explicitly empty MYSQL_TEST_LOGIN_FILE to prevent .mylogin.cnf loading, as implemented in native MySQL 8.0.46. Unqualified clients remain refused.
