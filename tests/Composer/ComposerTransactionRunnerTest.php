@@ -835,22 +835,8 @@ final class ComposerTransactionRunnerTest extends TestCase
             self::assertStringContainsString('dependencies restored', $error->getMessage());
             self::assertFileDoesNotExist($bo.'/generated.js');
         } finally {
-            foreach (glob($backend.'/.symsvel/transactions/*/*') ?: [] as $file) {
-                @unlink($file);
-            }
-            foreach (glob($backend.'/.symsvel/transactions/*') ?: [] as $dir) {
-                @rmdir($dir);
-            }
-            @rmdir($backend.'/.symsvel/transactions');
-            @unlink($backend.'/.symsvel/cleanup-pending.json');
-            @unlink($backend.'/.symsvel/cleanup.lock');
-            @rmdir($backend.'/.symsvel');
-            @unlink($bo.'/generated.js');
-            unlink($backend.'/composer.json');
-            unlink($backend.'/composer.lock');
-            rmdir($backend);
-            rmdir($bo);
-            rmdir($workspace);
+            // Remove only this disposable fixture, including its permanent transaction lock.
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($workspace);
         }
     }
 
@@ -880,21 +866,8 @@ final class ComposerTransactionRunnerTest extends TestCase
             self::assertSame('original', file_get_contents($bo.'/existing.js'));
             self::assertSame('keep me', file_get_contents($bo.'/deleted.js'));
         } finally {
-            foreach (glob($backend.'/.symsvel/transactions/*/*') ?: [] as $file) {
-                @unlink($file);
-            }
-            foreach (glob($backend.'/.symsvel/transactions/*') ?: [] as $dir) {
-                @rmdir($dir);
-            }
-            @rmdir($backend.'/.symsvel/transactions');
-            @rmdir($backend.'/.symsvel');
-            @unlink($bo.'/existing.js');
-            @unlink($bo.'/deleted.js');
-            @unlink($backend.'/composer.json');
-            @unlink($backend.'/composer.lock');
-            @rmdir($backend);
-            @rmdir($bo);
-            @rmdir($workspace);
+            // Remove only this disposable fixture, including its permanent transaction lock.
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($workspace);
         }
     }
 
