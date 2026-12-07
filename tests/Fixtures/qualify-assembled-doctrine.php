@@ -25,6 +25,21 @@ check(getenv('GITHUB_ACTIONS') === 'true' && getenv('RUNNER_ENVIRONMENT') === 'g
     'qualification.isolated_assembly_required');
 require $backend.'/vendor/autoload.php';
 
+// Validate this synthetic file independently before the deliberately
+ // sanitized transaction resolver. Do not expose Dotenv exception details.
+try {
+    $fixtureValues = (new \Symfony\Component\Dotenv\Dotenv())->parse(
+        (string) file_get_contents($backend.'/.env.local')
+    );
+} catch (\Throwable) {
+    throw new LogicException('qualification.invalid_fixture_dotenv');
+}
+check(($fixtureValues['APP_ENV'] ?? null) === 'dev'
+    && ($fixtureValues['DATABASE_URL'] ?? null) === 'sqlite:///%kernel.project_dir%/recovery-qualification.sqlite'
+    && ($fixtureValues['SYMSVEL_CORS_ALLOW_ORIGIN'] ?? null) === '^https://(bo|app|front)\.qualification\.test$',
+    'qualification.unexpected_fixture_dotenv');
+unset($fixtureValues);
+
 $probe = new WorkspaceDoctrineConnectionProbe();
 $environment = new WorkspaceDatabaseEnvironment();
 $effective = $environment->resolve($backend);
