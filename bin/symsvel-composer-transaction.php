@@ -6,6 +6,14 @@ declare(strict_types=1);
 // rollback, verification and deferred cleanup.
 $operation = $argv[1] ?? '';
 $args = array_slice($argv, 2);
+// Usage errors must retain code 2 even if project autoload is unavailable.
+// The emergency path reads the same native catalogue without installing anything.
+$usage = static function (string $key, string $operation = ''): void {
+    $locale = getenv('LC_ALL') ?: (getenv('LC_MESSAGES') ?: (getenv('LANG') ?: 'en'));
+    $locale = preg_match('/^fr(?:$|[_\-.@])/i', $locale) ? 'fr' : 'en';
+    $messages = require dirname(__DIR__).'/translations/workspace_diagnostic.'.$locale.'.php';
+    fwrite(STDERR, '[symsvel] ['.$key.'] '.strtr($messages[$key], ['%operation%'=>$operation]).PHP_EOL);
+};
 if (in_array($operation, ['recovery:status', 'recovery:finalize'], true)) {
     $backend = getcwd();
     require_once $backend.'/vendor/autoload.php';
@@ -17,7 +25,7 @@ if (in_array($operation, ['recovery:status', 'recovery:finalize'], true)) {
 }
 if (in_array($operation, ['record-back', 'update-back'], true)) {
     if ($args !== []) {
-        fwrite(STDERR, "[symsvel] $operation does not accept arguments\n");
+        $usage('launcher_back_usage', $operation);
         exit(2);
     }
     $backend = getcwd();
@@ -36,11 +44,11 @@ if (in_array($operation, ['record-back', 'update-back'], true)) {
     }
 }
 if (!in_array($operation, ['require', 'update', 'remove'], true)) {
-    fwrite(STDERR, "[symsvel] Unknown transaction: $operation\n");
+    $usage('launcher_unknown');
     exit(2);
 }
 if ($operation !== 'update' && ($args === [] || str_starts_with($args[0], '-'))) {
-    fwrite(STDERR, "[symsvel] Usage: symsvel $operation vendor/package [--dev]\n");
+    $usage('launcher_package_usage', $operation);
     exit(2);
 }
 $dev = false;

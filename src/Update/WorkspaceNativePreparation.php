@@ -24,7 +24,7 @@ final class WorkspaceNativePreparation
         foreach (['bo', 'app', 'front'] as $component) {
             $directory = $root.'/'.$component;
             if (is_link($directory)) {
-                throw new \RuntimeException('Symlinked component refused: '.$component);
+                throw WorkspaceDiagnostic::error('component_symlink', ['%component%'=>$component]);
             }
             if (!is_dir($directory)) {
                 continue;

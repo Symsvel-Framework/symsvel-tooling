@@ -25,32 +25,32 @@ final class ComponentNativeFileApplier
                 $target = $directory.'/'.$path;
                 $parent = dirname($target);
                 if (!$this->safeParent($directory, $parent)) {
-                    throw new \RuntimeException('Untrusted local path: '.$path);
+                    throw WorkspaceDiagnostic::error('local_path_untrusted', ['%path%'=>$path]);
                 }
                 if (!is_dir($parent) && !mkdir($parent, 0775, true) && !is_dir($parent)) {
-                    throw new \RuntimeException('Unable to create: '.$path);
+                    throw WorkspaceDiagnostic::error('native_create', ['%path%'=>$path]);
                 }
                 // Recheck the local target immediately before writing: project files
                 // may change after the read-only three-way preflight.
                 if ($action === 'add') {
                     if (file_exists($target) || is_link($target)) {
-                        throw new \RuntimeException('Native addition refused: local file appeared since preflight: '.$path);
+                        throw WorkspaceDiagnostic::error('native_addition_refused', ['%path%'=>$path]);
                     }
                 } elseif (!isset($baseline[$path]) || !is_file($target) || is_link($target)
                     || hash_file('sha256', $target) !== $baseline[$path]) {
-                    throw new \RuntimeException('Native replacement refused: local file changed since preflight: '.$path);
+                    throw WorkspaceDiagnostic::error('native_replacement_refused', ['%path%'=>$path]);
                 }
                 // An upstream file can disappear after preflight. Report a controlled
                 // failure rather than leaking a PHP warning into PHPUnit/CI.
                 if (!is_file($source) || is_link($source)) {
-                    throw new \RuntimeException('Native source missing or untrusted: '.$path);
+                    throw WorkspaceDiagnostic::error('native_source_untrusted', ['%path%'=>$path]);
                 }
                 if (is_link($target) || is_dir($target) || !@copy($source, $target)) {
-                    throw new \RuntimeException('Unable to copy native file: '.$path);
+                    throw WorkspaceDiagnostic::error('native_copy', ['%path%'=>$path]);
                 }
                 $permissions = @fileperms($source);
                 if ($permissions === false || !@chmod($target, $permissions & 0777)) {
-                    throw new \RuntimeException('Unable to set native permissions: '.$path);
+                    throw WorkspaceDiagnostic::error('native_permissions', ['%path%'=>$path]);
                 }
             }
         }
@@ -58,10 +58,10 @@ final class ComponentNativeFileApplier
             $target = $directory.'/'.$path;
             if (!$this->safeParent($directory, dirname($target)) || is_link($target) || !is_file($target)
                 || hash_file('sha256', $target) !== $baseline[$path]) {
-                throw new \RuntimeException('Native file changed or untrusted path before removal: '.$path);
+                throw WorkspaceDiagnostic::error('native_removal_changed', ['%path%'=>$path]);
             }
             if (!unlink($target)) {
-                throw new \RuntimeException('Unable to remove native file: '.$path);
+                throw WorkspaceDiagnostic::error('native_remove', ['%path%'=>$path]);
             }
         }
     }

@@ -19,6 +19,8 @@ final class WorkspaceDiagnostic
             return;
         }
         class_exists(WorkspaceOperationException::class);
+        class_exists(WorkspaceArgumentException::class);
+        class_exists(WorkspaceDomainException::class);
         class_exists(WorkspaceRecoveryRequired::class);
         $translator = new Translator('en');
         $translator->setFallbackLocales(['en']);
@@ -43,6 +45,16 @@ final class WorkspaceDiagnostic
     public static function error(string $key, array $parameters = [], ?\Throwable $previous = null): WorkspaceOperationException
     {
         return new WorkspaceOperationException($key, self::message($key, $parameters), $previous);
+    }
+
+    public static function argument(string $key, array $parameters = []): WorkspaceArgumentException
+    {
+        return new WorkspaceArgumentException($key, self::message($key, $parameters));
+    }
+
+    public static function domain(string $key, array $parameters = []): WorkspaceDomainException
+    {
+        return new WorkspaceDomainException($key, self::message($key, $parameters));
     }
 
     /** Only known command labels; never interpolate arbitrary child arguments. */
@@ -87,7 +99,7 @@ final class WorkspaceDiagnostic
     public static function reason(\Throwable $error): ?string
     {
         return match (true) {
-            $error instanceof WorkspaceOperationException => $error->reason,
+            $error instanceof WorkspaceOperationException, $error instanceof WorkspaceArgumentException, $error instanceof WorkspaceDomainException => $error->reason,
             $error instanceof WorkspaceTransactionLockException => 'lock.'.$error->reason,
             $error instanceof WorkspaceRecoveryRequired => 'recovery_required',
             default => null,

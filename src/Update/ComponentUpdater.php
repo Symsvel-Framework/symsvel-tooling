@@ -26,11 +26,11 @@ final class ComponentUpdater
     public function update(string $backend, string $component, ?callable $progress = null): void
     {
         if (!in_array($component, ['bo', 'app', 'front'], true)) {
-            throw new \InvalidArgumentException('Unknown component: '.$component);
+            throw WorkspaceDiagnostic::argument('unknown_component', ['%component%'=>$component]);
         }
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
+        $backend = realpath($backend) ?: throw WorkspaceDiagnostic::error('backend_missing');
         if (basename($backend) !== 'backend' || !is_file($backend.'/composer.json')) {
-            throw new \RuntimeException('Invalid backend layout.');
+            throw WorkspaceDiagnostic::error('backend_layout');
         }
         WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $lock) use ($backend, $component, $progress): void {
             $this->updateLocked($backend, $component, $progress);
@@ -41,7 +41,7 @@ final class ComponentUpdater
     {
         $directory = dirname($backend).'/'.$component;
         if (is_link($directory) || !is_dir($directory)) {
-            throw new \RuntimeException('Component missing or symlinked: '.$component);
+            throw WorkspaceDiagnostic::error('component_missing', ['%component%'=>$component]);
         }
         $manifest = new ComponentManifest($backend);
 
@@ -49,15 +49,15 @@ final class ComponentUpdater
         // A checkpoint must never escape the backend through a redirected parent.
         foreach ([$backend.'/.symsvel', $transactionRoot] as $parent) {
             if (is_link($parent) || (file_exists($parent) && !is_dir($parent))) {
-                throw new \RuntimeException('Untrusted transaction directory: '.$parent);
+                throw WorkspaceDiagnostic::error('transaction_directory_untrusted', ['%path%'=>$parent]);
             }
         }
         $transaction = $transactionRoot.'/update-'.bin2hex(random_bytes(12));
         if (!is_dir(dirname($transaction)) && !mkdir(dirname($transaction), 0700, true) && !is_dir(dirname($transaction))) {
-            throw new \RuntimeException('Transaction directory unavailable.');
+            throw WorkspaceDiagnostic::error('transaction_directory');
         }
         if (!mkdir($transaction, 0700)) {
-            throw new \RuntimeException('Unable to create checkpoint.');
+            throw WorkspaceDiagnostic::error('checkpoint_create');
         }
         try {
             $upstream = $transaction.'/upstream';
@@ -79,7 +79,7 @@ final class ComponentUpdater
                 }
             } catch (\Throwable $cleanupFailure) {
                 throw new \RuntimeException(
-                    'Preflight failed; unable to clean up checkpoint: '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
+                    WorkspaceDiagnostic::message('component_preflight_cleanup', ['%detail%'=>WorkspaceDiagnostic::detail($cleanupFailure->getMessage()), '%checkpoint%'=>$transaction]),
                     0,
                     $failure,
                 );
@@ -99,7 +99,7 @@ final class ComponentUpdater
             // to the workspace failed: keep the checkpoint for recovery.
             if ($runtime->hasPendingMoves()) {
                 throw new WorkspaceRecoveryRequired(
-                    'Runtime capture interrupted, incomplete restoration; backup retained: '.$transaction,
+                    WorkspaceDiagnostic::message('component_capture_interrupted', ['%checkpoint%'=>$transaction]),
                     0,
                     $failure,
                 );
@@ -115,7 +115,7 @@ final class ComponentUpdater
                 }
             } catch (\Throwable $cleanupFailure) {
                 throw new \RuntimeException(
-                    'Snapshot failed; unable to clean up checkpoint: '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
+                    WorkspaceDiagnostic::message('component_snapshot_cleanup', ['%detail%'=>WorkspaceDiagnostic::detail($cleanupFailure->getMessage()), '%checkpoint%'=>$transaction]),
                     0,
                     $failure,
                 );
@@ -126,7 +126,7 @@ final class ComponentUpdater
             $this->applier->apply($directory, $upstream, $plan, $baselineFiles);
             $this->run(['npm', 'ci'], $directory, $progress);
             if ($progress !== null) {
-                $progress('['.$component.'] Synchronizing modules'.PHP_EOL);
+                $progress(WorkspaceDiagnostic::message('component_sync', ['%component%'=>$component]).PHP_EOL);
             }
             $this->synchronizer->sync($backend);
             $this->run(['npm', 'run', 'build'], $directory, $progress);
@@ -137,11 +137,11 @@ final class ComponentUpdater
                 try {
                     $restore();
                 } catch (\Throwable $error) {
-                    $errors[] = $name.' : '.$error->getMessage();
+                    $errors[] = $name.' : '.WorkspaceDiagnostic::format($error);
                 }
             }
             if ($errors !== []) {
-                throw new WorkspaceRecoveryRequired('Incomplete rollback: '.implode(' ; ', $errors).'; snapshot : '.$transaction, 0, $failure);
+                throw new WorkspaceRecoveryRequired(WorkspaceDiagnostic::message('component_rollback_incomplete', ['%errors%'=>implode(' ; ', $errors), '%checkpoint%'=>$transaction]), 0, $failure);
             }
             // A complete rollback no longer needs its checkpoint. An incomplete
             // rollback retains it above for manual recovery.
@@ -154,12 +154,12 @@ final class ComponentUpdater
                 }
             } catch (\Throwable $cleanupFailure) {
                 throw new \RuntimeException(
-                    'Rollback restored but checkpoint cleanup failed: '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
+                    WorkspaceDiagnostic::message('component_rollback_cleanup', ['%detail%'=>WorkspaceDiagnostic::detail($cleanupFailure->getMessage()), '%checkpoint%'=>$transaction]),
                     0,
                     $failure,
                 );
             }
-            throw new \RuntimeException('Update cancelled, previous state restored: '.$failure->getMessage(), 0, $failure);
+            throw WorkspaceDiagnostic::error('component_rollback_restored', ['%detail%'=>WorkspaceDiagnostic::format($failure)], $failure);
         }
         $cleanup = new WorkspaceCleanupRegistry($backend);
         $cleanup->enqueue([$transaction]);

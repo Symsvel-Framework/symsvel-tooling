@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SymSvel\Tooling\Installation;
 
+use SymSvel\Tooling\Update\WorkspaceDiagnostic;
+
 use SymSvel\Tooling\Composer\WorkspaceFileSnapshot;
 use SymSvel\Tooling\Composer\ComposerTransactionRunner;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
@@ -28,11 +30,11 @@ final class ComponentLifecycleInstaller
     public function install(string $backend, string $component): void
     {
         if (!in_array($component, ['bo', 'app', 'front'], true)) {
-            throw new \InvalidArgumentException('Unknown component: '.$component);
+            throw WorkspaceDiagnostic::argument('unknown_component', ['%component%'=>$component]);
         }
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
+        $backend = realpath($backend) ?: throw WorkspaceDiagnostic::error('backend_missing');
         if (basename($backend) !== 'backend' || !is_file($backend.'/composer.json')) {
-            throw new \RuntimeException('Invalid backend layout.');
+            throw WorkspaceDiagnostic::error('backend_layout');
         }
         WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $lock) use ($backend, $component): void {
             $this->installLocked($backend, $component, $lock);
@@ -44,14 +46,14 @@ final class ComponentLifecycleInstaller
         $workspace = dirname($backend);
         $target = $workspace.'/'.$component;
         if (file_exists($target) || is_link($target)) {
-            throw new \RuntimeException('Component already exists: '.$component);
+            throw WorkspaceDiagnostic::error('component_exists', ['%component%'=>$component]);
         }
         $transaction = $backend.'/.symsvel/transactions/update-'.bin2hex(random_bytes(12));
         if (!is_dir(dirname($transaction)) && !mkdir(dirname($transaction), 0700, true) && !is_dir(dirname($transaction))) {
-            throw new \RuntimeException('Transaction directory unavailable.');
+            throw WorkspaceDiagnostic::error('transaction_directory');
         }
         if (!mkdir($transaction, 0700)) {
-            throw new \RuntimeException('Unable to create checkpoint.');
+            throw WorkspaceDiagnostic::error('checkpoint_create');
         }
         $sources = new WorkspaceFileSnapshot($backend, $transaction);
         try {
@@ -67,7 +69,7 @@ final class ComponentLifecycleInstaller
                 }
             } catch (\Throwable $cleanupFailure) {
                 throw new \RuntimeException(
-                    'Installation snapshot failed; unable to clean up: '.$cleanupFailure->getMessage().'; snapshot : '.$transaction,
+                    WorkspaceDiagnostic::message('installation_snapshot_cleanup', ['%detail%'=>WorkspaceDiagnostic::format($cleanupFailure), '%checkpoint%'=>$transaction]),
                     0,
                     $failure,
                 );
@@ -80,19 +82,19 @@ final class ComponentLifecycleInstaller
             if ($component === 'app') {
                 $manifest = $backend.'/config/symsvel-native-modules.json';
                 if (!is_file($manifest) || is_link($manifest)) {
-                    throw new \RuntimeException('Native module manifest missing or invalid.');
+                    throw WorkspaceDiagnostic::error('app_manifest_missing');
                 }
                 $config = json_decode((string) file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR);
                 if (($config['schema'] ?? null) !== 1) {
-                    throw new \RuntimeException('Invalid native manifest version.');
+                    throw WorkspaceDiagnostic::error('app_manifest_version');
                 }
                 $packages = $config['components']['app'] ?? null;
                 if (!is_array($packages) || !array_is_list($packages)) {
-                    throw new \RuntimeException('Native App modules not declared.');
+                    throw WorkspaceDiagnostic::error('app_modules_missing');
                 }
                 foreach ($packages as $package) {
                     if (!is_string($package) || preg_match('~^symsvel-framework/module-[a-z][a-z0-9-]*$~D', $package) !== 1) {
-                        throw new \RuntimeException('Invalid native App package.');
+                        throw WorkspaceDiagnostic::error('app_package_invalid');
                     }
                 }
                 if ($packages !== []) {
@@ -119,25 +121,25 @@ final class ComponentLifecycleInstaller
             if ($componentFinalized) {
                 // The finalizer succeeded, but an error occurred after it.
                 // Do not undo only sources after Composer may have committed.
-                throw new WorkspaceRecoveryRequired($failure->getMessage(), 0, $failure);
+                throw new WorkspaceRecoveryRequired(WorkspaceDiagnostic::format($failure), 0, $failure);
             }
             $errors = [];
             if (is_dir($target) && !is_link($target)) {
                 try {
                     NativeTreeRemoval::remove($target);
                 } catch (\Throwable $error) {
-                    $errors[] = 'Component removal: '.$error->getMessage();
+                    $errors[] = WorkspaceDiagnostic::message('component_removal', ['%detail%'=>WorkspaceDiagnostic::format($error)]);
                 }
             }
             try {
                 $sources->restore();
             } catch (\Throwable $error) {
-                $errors[] = 'Source restoration: '.$error->getMessage();
+                $errors[] = WorkspaceDiagnostic::message('source_restoration', ['%detail%'=>WorkspaceDiagnostic::format($error)]);
             }
             if ($errors !== []) {
-                throw new WorkspaceRecoveryRequired('Installation failed; incomplete rollback: '.implode(' ; ', $errors).'; snapshot : '.$transaction, 0, $failure);
+                throw new WorkspaceRecoveryRequired(WorkspaceDiagnostic::message('installation_rollback_incomplete', ['%errors%'=>implode(' ; ', $errors), '%checkpoint%'=>$transaction]), 0, $failure);
             }
-            throw new \RuntimeException('Installation cancelled, previous state restored: '.$failure->getMessage(), 0, $failure);
+            throw WorkspaceDiagnostic::error('installation_rollback_restored', ['%detail%'=>WorkspaceDiagnostic::format($failure)], $failure);
         }
         $cleanup = new WorkspaceCleanupRegistry($backend);
         $cleanup->enqueue([$transaction]);

@@ -57,18 +57,18 @@ final class ComposerTransactionRunner
     public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null, ?array $interfaceUpdates = null, bool $optionalBootstrap = false, ?WorkspaceTransactionLock $lock = null, ?\Closure $completeComponent = null): void
     {
         if (!in_array($arguments[0] ?? '', ['require', 'update', 'remove'], true)) {
-            throw new \InvalidArgumentException('Unsupported Composer operation.');
+            throw WorkspaceDiagnostic::argument('unsupported_operation');
         }
         if ($optionalBootstrap && ($bootstrap || $arguments[0] !== 'require' || count($arguments) < 2)) {
             throw OptionalBootstrapGuard::error('operation');
         }
         if ($bootstrap && ($arguments[0] !== 'require' || count($arguments) < 2)) {
-            throw new \InvalidArgumentException('Bootstrap is restricted to native module installation.');
+            throw WorkspaceDiagnostic::argument('bootstrap_restricted');
         }
         foreach ($arguments as $argument) {
             if (in_array($argument, ['--no-scripts', '--no-plugins', '--working-dir', '-d'], true)
                 || str_starts_with($argument, '--working-dir=')) {
-                throw new \InvalidArgumentException('Composer option incompatible with transaction: '.$argument);
+                throw WorkspaceDiagnostic::argument('composer_option', ['%option%'=>str_starts_with($argument, '--working-dir=') ? '--working-dir' : $argument]);
             }
         }
         if ($lock === null) {
@@ -80,14 +80,14 @@ final class ComposerTransactionRunner
         $lock->assertHeldFor($backend);
         WorkspaceDiagnostic::prepare();
         if ($completeComponent !== null && !$bootstrap) {
-            throw new \InvalidArgumentException('Bootstrap is restricted to native module installation.');
+            throw WorkspaceDiagnostic::argument('bootstrap_restricted');
         }
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
+        $backend = realpath($backend) ?: throw WorkspaceDiagnostic::error('backend_missing');
         if ($backUpdate !== null && ($bootstrap || $optionalBootstrap || $arguments[0] !== 'update' || $backUpdate->backend !== $backend)) {
-            throw new \InvalidArgumentException('Native Back plan incompatible with transaction.');
+            throw WorkspaceDiagnostic::argument('back_plan');
         }
         if ($interfaceUpdates !== null && ($bootstrap || $optionalBootstrap || $arguments[0] !== 'update')) {
-            throw new \InvalidArgumentException('Native interface plans incompatible with transaction.');
+            throw WorkspaceDiagnostic::argument('interface_plans');
         }
         if ($arguments[0] === 'remove') {
             $this->preventNativeModuleRemoval($backend, $arguments);
@@ -95,30 +95,30 @@ final class ComposerTransactionRunner
         $optionalGuard = null;
         if ($bootstrap || $optionalBootstrap) {
             if (!$this->isUnconfiguredWorkspace($backend)) {
-                throw new \RuntimeException('Bootstrap forbidden outside pending initial setup.');
+                throw WorkspaceDiagnostic::error('bootstrap_pending_only');
             }
             $manifest = $backend.'/config/symsvel-native-modules.json';
             if (!is_file($manifest) || is_link($manifest)) {
-                throw new \RuntimeException('Native module manifest not found.');
+                throw WorkspaceDiagnostic::error('native_manifest_missing');
             }
             $configuration = json_decode((string) file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR);
             $allowed = $configuration['modules'] ?? null;
             if (($configuration['schema'] ?? null) !== 1 || !is_array($allowed) || !array_is_list($allowed)) {
-                throw new \RuntimeException('Invalid native module manifest.');
+                throw WorkspaceDiagnostic::error('native_manifest_invalid');
             }
             $componentModules = $configuration['components'] ?? [];
             if (!is_array($componentModules)) {
-                throw new \RuntimeException('Invalid native component modules.');
+                throw WorkspaceDiagnostic::error('native_components_invalid');
             }
             $allNative = $allowed;
             foreach ($componentModules as $component => $packages) {
                 if (!is_string($component) || !in_array($component, ['bo', 'app', 'front'], true)
                     || !is_array($packages) || !array_is_list($packages)) {
-                    throw new \RuntimeException('Invalid native component modules.');
+                    throw WorkspaceDiagnostic::error('native_components_invalid');
                 }
                 foreach ($packages as $componentPackage) {
                     if (!is_string($componentPackage) || !preg_match('~^symsvel-framework/module-[a-z][a-z0-9-]*$~D', $componentPackage)) {
-                        throw new \RuntimeException('Invalid native component package.');
+                        throw WorkspaceDiagnostic::error('native_package_invalid');
                     }
                 }
                 array_push($allNative, ...$packages);
@@ -128,7 +128,7 @@ final class ComposerTransactionRunner
             }
             $packages = array_slice($arguments, 1);
             if ($packages === []) {
-                throw new \RuntimeException('Bootstrap without native modules.');
+                throw WorkspaceDiagnostic::error('bootstrap_empty');
             }
             if ($optionalBootstrap) {
                 $optionalGuard = new OptionalBootstrapGuard($backend, $allowed, array_values(array_diff($allNative, $allowed)));
@@ -136,17 +136,17 @@ final class ComposerTransactionRunner
             } else {
                 foreach ($packages as $requested) {
                     if (!is_string($requested) || str_starts_with($requested, '-')) {
-                        throw new \RuntimeException('Bootstrap: only native module constraints are allowed.');
+                        throw WorkspaceDiagnostic::error('bootstrap_constraints');
                     }
                     $package = explode(':', $requested, 2)[0];
                     if (!in_array($package, $allowed, true)) {
-                        throw new \RuntimeException('Bootstrap forbidden for non-native module: '.$package);
+                        throw WorkspaceDiagnostic::error('bootstrap_non_native', ['%package%'=>$package]);
                     }
                 }
             }
         }
         if (!is_file($backend.'/composer.lock')) {
-            throw new \RuntimeException('An initial composer.lock is required to guarantee dependency restoration.');
+            throw WorkspaceDiagnostic::error('initial_lock_required');
         }
         $databaseEnvironment = new WorkspaceDatabaseEnvironment();
         $setupState = (new SetupState())->read(dirname($backend));
@@ -206,7 +206,7 @@ final class ComposerTransactionRunner
                 $componentCheckpoint = $transaction.'/'.$component;
                 if (!is_dir($componentCheckpoint) && !mkdir($componentCheckpoint, 0700, true)
                     && !is_dir($componentCheckpoint)) {
-                    throw new \RuntimeException('Unable to create runtime checkpoint: '.$component);
+                    throw WorkspaceDiagnostic::error('runtime_checkpoint', ['%component%'=>$component]);
                 }
                 $runtime = new RuntimeArtifactSnapshot(
                     $directory,
@@ -434,7 +434,7 @@ final class ComposerTransactionRunner
                 continue;
             }
             if (is_link($directory) || !is_file($directory.'/package.json')) {
-                throw new \RuntimeException('Invalid native interface: '.$scope);
+                throw WorkspaceDiagnostic::error('native_interface_invalid', ['%component%'=>$scope]);
             }
             $entry = $prepared[$scope] ?? null;
             $nativeChanged = $entry !== null && $entry['incoming'] !== $entry['baseline'];
@@ -476,11 +476,11 @@ final class ComposerTransactionRunner
         }
         $manifest = json_decode((string) file_get_contents($backend.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($manifest)) {
-            throw new \RuntimeException('Invalid Composer manifest.');
+            throw WorkspaceDiagnostic::error('composer_manifest_invalid');
         }
         $repositories = $manifest['repositories'] ?? [];
         if (!is_array($repositories)) {
-            throw new \RuntimeException('Invalid Composer repositories.');
+            throw WorkspaceDiagnostic::error('composer_repositories_invalid');
         }
         foreach (array_slice($arguments, 1) as $argument) {
             if (!preg_match('~^(symsvel-framework/module-([a-z][a-z0-9-]*))(?:[:][^\\s]+)?$~D', $argument, $matches)) {
@@ -496,11 +496,11 @@ final class ComposerTransactionRunner
                 // Composer path packages without a Git tag need an explicit dev-main version.
                 $manifest = $local.'/composer.json';
                 if (!is_file($manifest) || is_link($manifest)) {
-                    throw new \RuntimeException('Local module composer.json not found: '.$manifest);
+                    throw WorkspaceDiagnostic::error('module_manifest_missing', ['%path%'=>$manifest]);
                 }
                 $package = json_decode((string) file_get_contents($manifest), true, 512, JSON_THROW_ON_ERROR);
                 if (!is_array($package) || ($package['name'] ?? null) !== $matches[1]) {
-                    throw new \RuntimeException('Incompatible local module Composer name: '.$local);
+                    throw WorkspaceDiagnostic::error('module_name_incompatible', ['%path%'=>$local]);
                 }
                 $repository = [
                     'type' => 'path',
@@ -513,7 +513,7 @@ final class ComposerTransactionRunner
             }
             if (array_key_exists($key, $repositories)) {
                 if ($repositories[$key] !== $repository) {
-                    throw new \RuntimeException('Incompatible existing Composer repository: '.$key);
+                    throw WorkspaceDiagnostic::error('repository_incompatible', ['%repository%'=>$key]);
                 }
                 continue;
             }
@@ -539,22 +539,22 @@ final class ComposerTransactionRunner
             return; // Compatibility with isolated composer test fixtures.
         }
         if (is_link($manifest) || !is_file($manifest) || !is_readable($manifest)) {
-            throw new \RuntimeException('Native module manifest missing or untrusted.');
+            throw WorkspaceDiagnostic::error('native_manifest_untrusted');
         }
         $config = json_decode((string) file_get_contents($manifest), true, 32, JSON_THROW_ON_ERROR);
         if (!is_array($config) || ($config['schema'] ?? null) !== 1
             || !is_array($config['modules'] ?? null) || !array_is_list($config['modules'])) {
-            throw new \RuntimeException('Invalid native module manifest.');
+            throw WorkspaceDiagnostic::error('native_manifest_invalid');
         }
         $required = $config['modules'];
         $components = $config['components'] ?? [];
         if (!is_array($components)) {
-            throw new \RuntimeException('Invalid native component modules.');
+            throw WorkspaceDiagnostic::error('native_components_invalid');
         }
         foreach ($components as $component => $packages) {
             if (!in_array($component, ['bo', 'app', 'front'], true)
                 || !is_array($packages) || !array_is_list($packages)) {
-                throw new \RuntimeException('Invalid native component modules.');
+                throw WorkspaceDiagnostic::error('native_components_invalid');
             }
             if (is_dir(dirname($backend).'/'.$component)) {
                 array_push($required, ...$packages);
@@ -565,7 +565,7 @@ final class ComposerTransactionRunner
                 continue;
             }
             if (in_array($argument, $required, true)) {
-                throw new \DomainException('Required native module cannot be removed: '.$argument);
+                throw WorkspaceDiagnostic::domain('native_removal_refused', ['%package%'=>$argument]);
             }
         }
     }
@@ -601,7 +601,7 @@ final class ComposerTransactionRunner
             return [];
         }
         if ($databaseUrl === null) {
-            throw new \RuntimeException('Removal with migrations is forbidden without a database checkpoint.');
+            throw WorkspaceDiagnostic::error('removal_checkpoint_required');
         }
         $versions = [];
         foreach ($removing as $receipt) {
@@ -609,7 +609,7 @@ final class ComposerTransactionRunner
         }
         foreach ($registered as $key => $receipt) {
             if (!isset($removing[$key]) && isset($versions[$receipt['doctrine']])) {
-                throw new \DomainException('Shared Doctrine migration: partial removal forbidden.');
+                throw WorkspaceDiagnostic::domain('shared_migration');
             }
         }
         $executor = new ModuleMigrationExecutor();
@@ -630,14 +630,14 @@ final class ComposerTransactionRunner
     {
         foreach ($versions as $version) {
             if (!preg_match('/^DoctrineMigrations\\\\(Version[A-Za-z0-9_]+)$/D', $version, $matches)) {
-                throw new \RuntimeException('Invalid Doctrine version: '.$version);
+                throw WorkspaceDiagnostic::error('doctrine_version_invalid', ['%version%'=>$version]);
             }
             $path = $backend.'/migrations/'.$matches[1].'.php';
             if (is_link($path)) {
-                throw new \RuntimeException('Symlinked migration refused: '.$path);
+                throw WorkspaceDiagnostic::error('migration_symlink', ['%path%'=>$path]);
             }
             if (!is_file($path) || !unlink($path)) {
-                throw new \RuntimeException('Unable to clean up migration: '.$path);
+                throw WorkspaceDiagnostic::error('migration_cleanup', ['%path%'=>$path]);
             }
         }
     }
@@ -651,10 +651,7 @@ final class ComposerTransactionRunner
         $sources = (new ComposerModuleMigrationCatalog())->discover($backend);
         $changes = (new ModuleMigrationDiff())->compare($sources, $registered);
         if ($changes['removed'] !== []) {
-            throw new \DomainException(
-                'Migration sources missing after Composer operation: '.implode(', ', $changes['removed']).
-                '. Transaction cancelled to preserve the database.'
-            );
+            throw WorkspaceDiagnostic::domain('migration_sources_missing', ['%sources%'=>implode(', ', $changes['removed'])]);
         }
         if ($changes['pending'] === []) {
             return;
