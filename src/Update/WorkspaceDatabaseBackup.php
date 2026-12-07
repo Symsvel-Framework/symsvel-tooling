@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Update;
 
 use Symfony\Component\Process\Process;
+use Symfony\Component\Process\Exception\ExceptionInterface as ProcessException;
 
 /**
  * Whole-database checkpoint for workspace updates.
@@ -153,7 +154,7 @@ final class WorkspaceDatabaseBackup
                     '--no-owner', '--no-acl', ...$maintenance, $checkpoint['path'],
                 ], $env);
             } catch (\RuntimeException $failure) {
-                if (str_contains($failure->getMessage(), 'is being accessed by other users')) {
+                if (!$this->strictDevelopmentRouting && str_contains($failure->getMessage(), 'is being accessed by other users')) {
                     throw new \RuntimeException(
                         'PostgreSQL restoration blocked: an application is still using database '.
                         $database.'. Close its connections (for example, DbGate) before retrying '.
@@ -377,8 +378,21 @@ final class WorkspaceDatabaseBackup
             $process = new Process($command, null, $env);
             $process->setInput($stream);
             $process->setTimeout(900);
-            $process->run();
+            try {
+                if ($this->strictDevelopmentRouting) {
+                    $process->disableOutput();
+                }
+                $process->run();
+            } catch (ProcessException $failure) {
+                if ($this->strictDevelopmentRouting) {
+                    throw WorkspaceDiagnostic::processFailure($command, null, true, $failure);
+                }
+                throw $failure;
+            }
             if (!$process->isSuccessful()) {
+                if ($this->strictDevelopmentRouting) {
+                    throw WorkspaceDiagnostic::processFailure($command, $process->getExitCode(), true);
+                }
                 $diagnostic = trim($process->getErrorOutput());
                 $diagnostic = preg_replace('/(?i)(password|passphrase)\\s*[:=]\\s*\\S+/', '$1=[REDACTED]', $diagnostic);
                 throw new \RuntimeException(
@@ -398,8 +412,21 @@ final class WorkspaceDatabaseBackup
     {
         $process = new Process($command, null, $env);
         $process->setTimeout(900);
-        $process->run();
+        try {
+            if ($this->strictDevelopmentRouting) {
+                $process->disableOutput();
+            }
+            $process->run();
+        } catch (ProcessException $failure) {
+            if ($this->strictDevelopmentRouting) {
+                throw WorkspaceDiagnostic::processFailure($command, null, true, $failure);
+            }
+            throw $failure;
+        }
         if (!$process->isSuccessful()) {
+            if ($this->strictDevelopmentRouting) {
+                throw WorkspaceDiagnostic::processFailure($command, $process->getExitCode(), true);
+            }
             // PostgreSQL diagnostics are essential for diagnosing version,
             // privilege and connection failures. Never include command args:
             // they can contain connection information.

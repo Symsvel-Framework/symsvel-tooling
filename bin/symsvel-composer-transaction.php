@@ -31,7 +31,7 @@ if (in_array($operation, ['record-back', 'update-back'], true)) {
         }
         exit(0);
     } catch (Throwable $error) {
-        fwrite(STDERR, "[symsvel] ".$error->getMessage().PHP_EOL);
+        fwrite(STDERR, "[symsvel] ".\SymSvel\Tooling\Update\WorkspaceDiagnostic::format($error).PHP_EOL);
         exit(1);
     }
 }
@@ -83,6 +83,6 @@ try {
         optionalBootstrap: $optionalBootstrap,
     );
 } catch (Throwable $error) {
-    fwrite(STDERR, "[symsvel] ".$error->getMessage().PHP_EOL);
+    fwrite(STDERR, "[symsvel] ".\SymSvel\Tooling\Update\WorkspaceDiagnostic::format($error).PHP_EOL);
     exit(1);
 }

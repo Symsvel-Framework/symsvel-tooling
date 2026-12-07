@@ -158,6 +158,6 @@ PHP;
     public static function error(string $key): \RuntimeException
     {
         $locale = getenv('LC_ALL') ?: (getenv('LC_MESSAGES') ?: (getenv('LANG') ?: 'en'));
-        return new \RuntimeException(self::message($key, $locale));
+        return new WorkspaceOperationException('database.'.$key, self::message($key, $locale));
     }
 }

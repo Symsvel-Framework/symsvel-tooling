@@ -51,7 +51,7 @@ final class WorkspaceTransactionRecoveryCli
             $output($message('recovery_finalized'));
             return 0;
         } catch (WorkspaceTransactionLockException $failure) {
-            $error($failure->getMessage());
+            $error(WorkspaceDiagnostic::format($failure));
             return 1;
         }
     }

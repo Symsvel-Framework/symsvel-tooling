@@ -170,6 +170,6 @@ final class OptionalBootstrapGuard
         foreach (['en', 'fr'] as $language) {
             $translator->addResource('array', require dirname(__DIR__, 2).'/translations/optional_bootstrap.'.$language.'.php', $language);
         }
-        return new \RuntimeException($translator->trans($key, $parameters + ['%package%' => '']));
+        return new \SymSvel\Tooling\Update\WorkspaceOperationException('bootstrap.'.$key, $translator->trans($key, $parameters + ['%package%' => '']));
     }
 }

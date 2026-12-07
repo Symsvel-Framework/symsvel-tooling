@@ -23,6 +23,8 @@ use SymSvel\Tooling\Update\WorkspaceDatabaseRecoveryJournal;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
 use SymSvel\Tooling\Update\WorkspaceRecoveryRequired;
+use SymSvel\Tooling\Update\WorkspaceDiagnostic;
+use Symfony\Component\Process\Exception\ExceptionInterface as ProcessException;
 use SymSvel\Tooling\Module\ComposerModuleMigrationCatalog;
 use SymSvel\Tooling\Module\ModuleMigrationDiff;
 use SymSvel\Tooling\Module\ModuleMigrationRegistry;
@@ -76,6 +78,7 @@ final class ComposerTransactionRunner
             return;
         }
         $lock->assertHeldFor($backend);
+        WorkspaceDiagnostic::prepare();
         if ($completeComponent !== null && !$bootstrap) {
             throw new \InvalidArgumentException('Bootstrap is restricted to native module installation.');
         }
@@ -180,7 +183,7 @@ final class ComposerTransactionRunner
         $workspaceSnapshot = new WorkspaceFileSnapshot($backend, $transaction, databaseFiles: $databaseFiles);
         $receipts = new MigrationReceiptSnapshot(dirname($backend), $transaction);
         $vendorSnapshot = new RuntimeArtifactSnapshot($backend, $transaction.'/backend', ['vendor']);
-        /** @var list<RuntimeArtifactSnapshot> $runtimeSnapshots */
+        /** @var array<string, RuntimeArtifactSnapshot> $runtimeSnapshots */
         $runtimeSnapshots = [];
         try {
             if ($databaseUrl !== null) {
@@ -219,7 +222,7 @@ final class ComposerTransactionRunner
             // entire checkpoint. A successful local return is already handled
             // inside RuntimeArtifactSnapshot::capture().
             throw new WorkspaceRecoveryRequired(
-                'BACK / Initial snapshot incomplete: '.$failure->getMessage().'; Composer operation cancelled before execution ; snapshot retained: '.$transaction,
+                WorkspaceDiagnostic::message('snapshot_incomplete', ['%detail%'=>WorkspaceDiagnostic::detail($failure->getMessage()), '%checkpoint%'=>$transaction]),
                 0,
                 $failure,
             );
@@ -305,7 +308,7 @@ final class ComposerTransactionRunner
                     $receipts->restore();
                     $databaseRecovery->databaseRestored();
                 } catch (\Throwable $recovery) {
-                    $recoveryErrors[] = 'DB / PostgreSQL: '.$recovery->getMessage();
+                    $recoveryErrors[] = WorkspaceDiagnostic::message('db_restore', ['%driver%'=>$databaseCheckpoint['driver'], '%detail%'=>WorkspaceDiagnostic::detail($recovery->getMessage())]);
                 }
             }
             // Every recovery step is independent: a failed manifest restore
@@ -313,60 +316,63 @@ final class ComposerTransactionRunner
             try {
                 $this->snapshots->restoreManifests($backend, $transaction);
             } catch (\Throwable $recovery) {
-                $recoveryErrors[] = 'BACK / manifests : '.$recovery->getMessage();
+                $recoveryErrors[] = WorkspaceDiagnostic::message('manifests_restore', ['%detail%'=>WorkspaceDiagnostic::detail($recovery->getMessage())]);
             }
             try {
                 $vendorSnapshot->restore();
             } catch (\Throwable $recovery) {
-                $recoveryErrors[] = 'BACK / vendor : '.$recovery->getMessage();
+                $recoveryErrors[] = WorkspaceDiagnostic::message('vendor_restore', ['%detail%'=>WorkspaceDiagnostic::detail($recovery->getMessage())]);
             }
             try {
                 $workspaceSnapshot->restore();
             } catch (\Throwable $recovery) {
-                $recoveryErrors[] = 'Workspace / sources : '.$recovery->getMessage();
+                $recoveryErrors[] = WorkspaceDiagnostic::message('sources_restore', ['%detail%'=>WorkspaceDiagnostic::detail($recovery->getMessage())]);
             }
             foreach ($runtimeSnapshots as $component => $runtime) {
                 try {
                     $runtime->restore();
                 } catch (\Throwable $recovery) {
-                    $recoveryErrors[] = strtoupper($component).' / npm-build : '.$recovery->getMessage();
+                    $recoveryErrors[] = WorkspaceDiagnostic::message('runtime_restore', ['%component%'=>strtoupper($component), '%detail%'=>WorkspaceDiagnostic::detail($recovery->getMessage())]);
                 }
             }
             try {
                 if (!is_file($backend.'/composer.lock')) {
-                    throw new \RuntimeException('Initial composer.lock missing after restoration.');
+                    throw new \RuntimeException(WorkspaceDiagnostic::message('initial_lock_missing'));
                 }
                 $restoredFiles = $this->workspaceFiles($backend, $databaseFiles);
                 $changedFiles = array_keys(array_diff_assoc($restoredFiles, $initialFiles));
                 $changedFiles = array_unique(array_merge($changedFiles, array_keys(array_diff_key($initialFiles, $restoredFiles))));
                 if ($changedFiles !== []) {
-                    throw new \RuntimeException('Files outside Composer changed: '.implode(', ', array_slice($changedFiles, 0, 10)));
+                    throw new \RuntimeException(WorkspaceDiagnostic::message('files_changed', ['%files%'=>implode(', ', array_slice($changedFiles, 0, 10))]));
                 }
             } catch (\Throwable $verification) {
-                $recoveryErrors[] = 'Verification: '.$verification->getMessage();
+                $recoveryErrors[] = WorkspaceDiagnostic::message('verification', ['%detail%'=>WorkspaceDiagnostic::detail($verification->getMessage())]);
             }
-            // A verified PostgreSQL checkpoint supersedes the migration executor's
+            $migrationJournalCleared = false;
+            // A verified database checkpoint supersedes the migration executor's
             // interrupted-DDL warning. Only remove a journal created by this transaction.
             // Keep it if recovery failed, no DB checkpoint exists, or it predates us.
             if ($recoveryErrors === [] && $databaseCheckpoint !== null && !$migrationJournalExisted
                 && (file_exists($migrationJournal) || is_link($migrationJournal))) {
                 if (is_link($migrationJournal) || !is_file($migrationJournal) || !unlink($migrationJournal)) {
-                    $recoveryErrors[] = 'Migrations / recovery journal not cleared: '.$migrationJournal;
-                } elseif ($progress !== null) {
-                    $progress('Migration recovery journal cleared after verified PostgreSQL restoration.'.PHP_EOL);
+                    $recoveryErrors[] = WorkspaceDiagnostic::message('journal_clear_failed', ['%journal%'=>$migrationJournal]);
+                } else {
+                    $migrationJournalCleared = true;
+                    if ($progress !== null) {
+                        $progress(WorkspaceDiagnostic::message('journal_cleared').PHP_EOL);
+                    }
                 }
             }
             if ($recoveryErrors === [] && $databaseRecovery !== null) {
                 try {
                     $databaseRecovery->workspaceRestored();
                 } catch (\Throwable $evidenceFailure) {
-                    $recoveryErrors[] = $evidenceFailure->getMessage();
+                    $recoveryErrors[] = WorkspaceDiagnostic::detail($evidenceFailure->getMessage());
                 }
             }
             if ($recoveryErrors !== []) {
                 throw new WorkspaceRecoveryRequired(
-                    'Composer failed: '.$failure->getMessage().'; incomplete recovery: '.implode(' ; ', $recoveryErrors).
-                    '; snapshot retained: '.$transaction,
+                    WorkspaceDiagnostic::message('rollback_incomplete', ['%detail%'=>WorkspaceDiagnostic::detail($failure->getMessage()), '%errors%'=>implode(' ; ', $recoveryErrors), '%checkpoint%'=>$transaction]),
                     0,
                     $failure,
                 );
@@ -378,35 +384,26 @@ final class ComposerTransactionRunner
                 $registry->enqueue([$transaction]);
                 $cleanup = $registry->cleanup();
                 if ($cleanup['errors'] !== [] && $progress !== null) {
-                    $progress('WARNING: Composer rollback restored, cleanup deferred (symsvel:cleanup) : '.implode(' ; ', $cleanup['errors']));
+                    $progress(WorkspaceDiagnostic::message('rollback_cleanup_deferred', ['%detail%'=>WorkspaceDiagnostic::detail(implode(' ; ', $cleanup['errors']))]));
                 }
             } catch (\Throwable $cleanupFailure) {
                 if ($progress !== null) {
-                    $progress('WARNING: Composer rollback restored, cleanup not registered : '.$cleanupFailure->getMessage().'; checkpoint retained if present: '.$transaction);
+                    $progress(WorkspaceDiagnostic::message('rollback_cleanup_failed', ['%detail%'=>WorkspaceDiagnostic::detail($cleanupFailure->getMessage()), '%checkpoint%'=>$transaction]));
                 }
             }
-            // The migration executor cannot certify an interrupted DDL statement on its own.
-            // A successfully restored global database checkpoint supersedes that local warning.
-            // Accept the historical French diagnostic from an older installed Tooling during updates.
-            $failureMessage = $failure->getMessage();
-            if ($databaseCheckpoint !== null && (str_contains($failureMessage, 'Manual recovery required, incomplete rollback')
-                || str_contains($failureMessage, 'Récupération manuelle requise, rollback incomplet'))) {
-                $failureMessage = preg_replace(
-                    '/\\. (?:Manual recovery required, incomplete rollback|Récupération manuelle requise, rollback incomplet) : .*$/s',
-                    '',
-                    $failureMessage,
-                ) ?? $failureMessage;
-                if ($progress !== null) {
-                    $progress('Global restoration verified: PostgreSQL checkpoint and workspace restored; no manual recovery required for this transaction.'.PHP_EOL);
-                }
-            }
-            throw new \RuntimeException('Composer operation cancelled and dependencies restored: '.$failureMessage, 0, $failure);
+            // The existing journal contract works across old/new Tooling.
+            // Never interpret translated child output as transaction state.
+            throw WorkspaceDiagnostic::error('rollback_restored', [
+                '%detail%'=>$migrationJournalCleared
+                    ? WorkspaceDiagnostic::message('migration_failure_restored')
+                    : WorkspaceDiagnostic::detail($failure->getMessage()),
+            ], $failure);
         }
         if ($databaseRecovery !== null) {
             try {
                 $databaseRecovery->committed();
             } catch (\Throwable $failure) {
-                throw new WorkspaceRecoveryRequired($failure->getMessage(), 0, $failure);
+                throw new WorkspaceRecoveryRequired(WorkspaceDiagnostic::detail($failure->getMessage()), 0, $failure);
             }
         }
         // Composer has succeeded. Register the checkpoint before deleting anything:
@@ -416,11 +413,11 @@ final class ComposerTransactionRunner
             $registry->enqueue([$transaction]);
             $result = $registry->cleanup();
             if ($result['errors'] !== [] && $progress !== null) {
-                $progress('WARNING: Composer operation succeeded, cleanup deferred (symsvel:cleanup) : '.implode(' ; ', $result['errors']));
+                $progress(WorkspaceDiagnostic::message('commit_cleanup_deferred', ['%detail%'=>WorkspaceDiagnostic::detail(implode(' ; ', $result['errors']))]));
             }
         } catch (\Throwable $cleanupFailure) {
             if ($progress !== null) {
-                $progress('WARNING: Composer operation succeeded, cleanup not registered or interrupted : '.$cleanupFailure->getMessage().'; checkpoint retained if present: '.$transaction);
+                $progress(WorkspaceDiagnostic::message('commit_cleanup_failed', ['%detail%'=>WorkspaceDiagnostic::detail($cleanupFailure->getMessage()), '%checkpoint%'=>$transaction]));
             }
         }
         // Derived local docs are regenerated only after the Composer transaction
@@ -620,7 +617,7 @@ final class ComposerTransactionRunner
         rsort($orderedVersions, SORT_STRING);
         foreach ($orderedVersions as $version) {
             if ($progress !== null) {
-                $progress('Doctrine down : '.$version.PHP_EOL);
+                $progress(WorkspaceDiagnostic::message('down', ['%version%'=>$version]).PHP_EOL);
             }
             $executor->execute($backend, $version, 'down', $databaseProcessEnv);
         }
@@ -665,14 +662,14 @@ final class ComposerTransactionRunner
         if ($databaseUrl === null) {
             if ($bootstrap && $this->isUnconfiguredWorkspace($backend)) {
                 if ($progress !== null) {
-                    $progress('Bootstrap: migrations retained pending the Setup Wizard.'.PHP_EOL);
+                    $progress(WorkspaceDiagnostic::message('bootstrap_pending').PHP_EOL);
                 }
                 return;
             }
             throw WorkspaceDatabaseEnvironment::error('checkpoint_mismatch');
         }
         if ($progress !== null) {
-            $progress('Compiling and executing Composer migrations...'.PHP_EOL);
+            $progress(WorkspaceDiagnostic::message('compile_migrations').PHP_EOL);
         }
         $this->execute([
             PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:module:migrations:compile',
@@ -761,15 +758,20 @@ final class ComposerTransactionRunner
             ($this->commandRunner)($command, $backend, $progress, $environment);
             return;
         }
-        $process = new Process(NativeCommand::resolve($command), $backend, $environment);
-        $process->setTimeout(900);
-        $process->run(static function (string $type, string $output) use ($progress): void {
-            if ($progress !== null) {
-                $progress($output);
+        try {
+            $process = new Process(NativeCommand::resolve($command), $backend, $environment);
+            $process->setTimeout(900);
+            if ($progress === null) {
+                $process->disableOutput();
             }
-        });
+            $process->run($progress === null ? null : static function (string $type, string $output) use ($progress): void {
+                $progress($output);
+            });
+        } catch (ProcessException $failure) {
+            throw WorkspaceDiagnostic::processFailure($command, null, previous: $failure);
+        }
         if (!$process->isSuccessful()) {
-            throw new \RuntimeException('Command failed (exit code '.$process->getExitCode().') : '.implode(' ', $command));
+            throw WorkspaceDiagnostic::processFailure($command, $process->getExitCode());
         }
     }
 }
