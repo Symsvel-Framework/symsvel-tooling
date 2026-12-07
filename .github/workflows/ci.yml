@@ -338,7 +338,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: Symsvel-Framework/symsvel-cli
-          ref: a5971828078386b6a6e9234a3d937654e2884fe5
+          ref: 0f0bec4faafe65df87d659118f5564b1274239b3
           path: .qualified-recovery-cli
           persist-credentials: false
       - uses: actions/checkout@v5
