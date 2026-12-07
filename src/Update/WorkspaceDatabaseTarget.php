@@ -20,13 +20,10 @@ final class WorkspaceDatabaseTarget
         #[\SensitiveParameter] private readonly array $params,
     ) {}
 
-    public static function fromUrl(#[\SensitiveParameter] string $url): self
+    public static function fromUrl(#[\SensitiveParameter] string $url, ?string $backend = null): self
     {
-        // Setup's SQLite URL requires kernel parameter expansion and exclusion
-        // of the database/WAL from file snapshots. Keep it fail-closed until
-        // both are qualified, rather than back up a different path.
-        if (preg_match('~^(?:pdo-)?sqlite3?://~i', $url)) {
-            throw WorkspaceDatabaseEnvironment::error('sqlite_pending');
+        if (str_starts_with($url, 'sqlite://')) {
+            return self::sqlite($url, $backend);
         }
         try {
             $parts = parse_url($url);
@@ -92,6 +89,95 @@ final class WorkspaceDatabaseTarget
         }
     }
 
+    private static function sqlite(#[\SensitiveParameter] string $url, ?string $backend): self
+    {
+        try {
+            if ($backend === null || str_contains($url, '?') || str_contains($url, '#') || str_contains($url, "\0")) {
+                throw new \RuntimeException();
+            }
+            $backend = str_replace('\\', '/', realpath($backend) ?: '');
+            if ($backend === '') {
+                throw new \RuntimeException();
+            }
+            $expanded = str_replace('%kernel.project_dir%', $backend, $url);
+            $params = (new DsnParser(['sqlite' => 'pdo_sqlite']))->parse($expanded);
+            $path = $params['path'] ?? null;
+            if (($params['driver'] ?? null) !== 'pdo_sqlite' || !is_string($path)
+                || ($params['host'] ?? 'localhost') !== 'localhost' || !empty($params['memory'])
+                || array_diff(array_keys($params), ['driver', 'host', 'path']) !== []) {
+                throw new \RuntimeException();
+            }
+            $path = str_replace('\\', '/', $path);
+            if ($path === '' || preg_match('/[\x00-\x1f\x7f]/', $path)
+                || preg_match('~(?:^|/)\.\.(?:/|$)~', $path)
+                || preg_match('/%[a-zA-Z0-9_.-]+%/', $path)) {
+                throw new \RuntimeException();
+            }
+            if (!str_starts_with($path, '/') && !preg_match('~^[A-Za-z]:/~', $path)) {
+                $path = $backend.'/'.$path;
+            }
+            if (is_link($path) || !is_file($path)) {
+                throw new \RuntimeException();
+            }
+            $canonical = str_replace('\\', '/', realpath($path) ?: '');
+            if ($canonical === '' || !is_readable($canonical)) {
+                throw new \RuntimeException();
+            }
+            foreach ([$backend.'/vendor', $backend.'/var/cache', $backend.'/var/log', $backend.'/.git',
+                $backend.'/.symsvel', dirname($backend).'/.symsvel', dirname($backend).'/bo',
+                dirname($backend).'/app', dirname($backend).'/front'] as $root) {
+                if ($canonical === $root || str_starts_with($canonical, $root.'/')) {
+                    throw new \RuntimeException();
+                }
+            }
+            self::assertSqliteFiles($canonical);
+            $encoded = str_replace(['%2F', '%3A'], ['/', ':'], rawurlencode($canonical));
+            // Doctrine uses four slashes for absolute Unix paths. The
+            // historical backup API accepts a three-slash absolute Unix path.
+            $childUrl = 'sqlite:///'.$encoded;
+            $checkpoint = str_starts_with($canonical, '/') ? 'sqlite://'.$encoded : 'sqlite:///'.$encoded;
+            return new self($childUrl, $checkpoint, ['driver' => 'pdo_sqlite', 'path' => $canonical]);
+        } catch (\Throwable) {
+            throw WorkspaceDatabaseEnvironment::error('unsupported_target');
+        }
+    }
+
+    /** @return list<string> Exact paths owned by the native SQLite backup. */
+    public function databaseFiles(): array
+    {
+        if ($this->params['driver'] !== 'pdo_sqlite') {
+            return [];
+        }
+        $path = $this->params['path'];
+        return [$path, $path.'-wal', $path.'-shm', $path.'-journal'];
+    }
+
+    public function assertSafeFiles(): void
+    {
+        if ($this->params['driver'] === 'pdo_sqlite') {
+            self::assertSqliteFiles($this->params['path']);
+        }
+    }
+
+    private static function assertSqliteFiles(string $path): void
+    {
+        clearstatcache(true);
+        if (!is_file($path) || str_replace('\\', '/', realpath($path) ?: '') !== $path) {
+            throw WorkspaceDatabaseEnvironment::error('unsupported_target');
+        }
+        foreach ([$path, $path.'-wal', $path.'-shm', $path.'-journal'] as $file) {
+            if (is_link($file)) {
+                throw WorkspaceDatabaseEnvironment::error('unsupported_target');
+            }
+            if (file_exists($file)) {
+                $stat = @lstat($file);
+                if (!is_file($file) || $stat === false || $stat['nlink'] > 1) {
+                    throw WorkspaceDatabaseEnvironment::error('unsupported_target');
+                }
+            }
+        }
+    }
+
     /** @return array{APP_ENV: string, DATABASE_URL: string} */
     public function childEnvironment(): array
     {
@@ -117,6 +203,15 @@ final class WorkspaceDatabaseTarget
         }
         if (!empty($actual['driverOptions'])) {
             throw WorkspaceDatabaseEnvironment::error('unsupported_target');
+        }
+        if ($this->params['driver'] === 'pdo_sqlite') {
+            $path = $actual['path'] ?? null;
+            if (($actual['driver'] ?? null) !== 'pdo_sqlite' || !empty($actual['memory'])
+                || !is_string($path) || str_replace('\\', '/', realpath($path) ?: '') !== $this->params['path']) {
+                throw WorkspaceDatabaseEnvironment::error('checkpoint_mismatch');
+            }
+            $this->assertSafeFiles();
+            return;
         }
         foreach (['driver', 'host', 'dbname', 'user'] as $key) {
             if (($actual[$key] ?? null) !== ($this->params[$key] ?? null)) {

@@ -29,7 +29,7 @@ final class WorkspaceDatabaseBackup
         chmod($path, 0600);
         try {
             if ($driver === 'sqlite') {
-                $this->run(['sqlite3', $this->sqlitePath($parts), '.backup '.$path]);
+                $this->run(['sqlite3', $this->sqlitePath($parts), '.backup '.$this->sqliteShellPath($path)]);
             } elseif ($driver === 'postgresql') {
                 [$connection, $env] = $this->postgresConnection($parts);
                 $this->run(['pg_dump', '--format=custom', '--no-owner', '--no-acl', '--file='.$path, ...$connection], $env);
@@ -67,7 +67,7 @@ final class WorkspaceDatabaseBackup
             throw new \RuntimeException('Database engine differs from checkpoint.');
         }
         if ($driver === 'sqlite') {
-            $this->run(['sqlite3', $this->sqlitePath($parts), '.restore '.$checkpoint['path']]);
+            $this->run(['sqlite3', $this->sqlitePath($parts), '.restore '.$this->sqliteShellPath($checkpoint['path'])]);
         } elseif ($driver === 'postgresql') {
             // Restore at DATABASE level, not object level: --create --clean
             // drops the target database, including objects absent from the dump.
@@ -157,10 +157,19 @@ final class WorkspaceDatabaseBackup
         };
     }
 
+    /** Quote a filename for the SQLite dot-command parser. */
+    private function sqliteShellPath(string $path): string
+    {
+        return '"'.addcslashes($path, "\\\"\n\r\t").'"';
+    }
+
     /** @param array<string, mixed> $parts */
     private function sqlitePath(array $parts): string
     {
         $path = rawurldecode((string) ($parts['path'] ?? ''));
+        if (PHP_OS_FAMILY === 'Windows' && preg_match('~^/[A-Za-z]:/~', $path)) {
+            $path = substr($path, 1);
+        }
         if ($path === '' || $path === ':memory:' || $path === '/:memory:') {
             throw new \DomainException('In-memory SQLite cannot be backed up.');
         }

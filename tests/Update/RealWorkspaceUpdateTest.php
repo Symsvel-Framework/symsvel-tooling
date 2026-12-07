@@ -138,7 +138,11 @@ final class RealWorkspaceUpdateTest extends TestCase
         file_put_contents($back.'/scripts/mutate.php', <<<'PHP'
 <?php
 $root = dirname(__DIR__, 2);
-$db = new PDO('sqlite:'.$root.'/test.sqlite');
+$url = getenv('DATABASE_URL');
+if (!is_string($url) || !str_starts_with($url, 'sqlite:////')) {
+    throw new RuntimeException('Expected pinned absolute SQLite DSN.');
+}
+$db = new PDO('sqlite:'.rawurldecode(substr($url, strlen('sqlite:///'))));
 $db->exec("UPDATE records SET value='after'");
 $db->exec('CREATE TABLE IF NOT EXISTS added (id INTEGER)');
 file_put_contents($root.'/.symsvel/migrations.json', '{"schema":1,"entries":[]}');
@@ -157,8 +161,9 @@ PHP);
         $this->runProcess(['composer', 'update', '--no-scripts', '--no-interaction'], $this->backend);
         mkdir($this->root.'/.symsvel');
         file_put_contents($this->root.'/.symsvel/migrations.json', "{\"schema\":1,\"entries\":{}}\n");
-        file_put_contents($this->backend.'/.env.local', "APP_ENV=dev\nSYMSVEL_BACK_ORIGIN=http://api.choralys.local\nDATABASE_URL=\"sqlite://".$this->root."/test.sqlite\"\n");
-        $this->query("CREATE TABLE records (value TEXT); INSERT INTO records VALUES ('before');");
+        mkdir($this->backend.'/var', 0775, true);
+        file_put_contents($this->backend.'/.env.local', "APP_ENV=dev\nSYMSVEL_BACK_ORIGIN=http://api.choralys.local\nDATABASE_URL=\"sqlite:///%kernel.project_dir%/var/test.sqlite\"\n");
+        $this->query("PRAGMA journal_mode=WAL; CREATE TABLE records (value TEXT); INSERT INTO records VALUES ('before');");
         foreach (['bo', 'app', 'front'] as $scope) {
             $remote = $this->createRepository($scope);
             file_put_contents($remote.'/native.txt', 'before');
@@ -251,7 +256,7 @@ JS);
 
     private function query(string $sql): string
     {
-        return trim($this->runProcess(['sqlite3', $this->root.'/test.sqlite', $sql]));
+        return trim($this->runProcess(['sqlite3', $this->backend.'/var/test.sqlite', $sql]));
     }
 
     private function installedVersion(): string

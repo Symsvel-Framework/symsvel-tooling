@@ -67,3 +67,7 @@ EN: native effective Dotenv resolution is now checked before the Composer checkp
 FR (lot 2b.1, draft) : le runner sélectionne désormais la cible réseau effective via Dotenv et le parseur DBAL. L'URL du checkpoint est canonique et les commandes backend reçoivent la configuration figée. Les options de connexion non qualifiées sont refusées. SQLite Composer est provisoirement bloqué jusqu'à qualification du chemin et des snapshots. La comparaison avec la connexion réelle du noyau et les clients SQL reste requise avant publication.
 
 EN (lot 2b.1, draft): the runner now selects the effective network target using Dotenv and DBAL parsing. The checkpoint URL is canonical and backend commands receive the pinned environment. Unqualified connection options are rejected. SQLite Composer transactions are temporarily blocked until path/snapshot qualification. Actual kernel connection and SQL clients still require qualification before release.
+
+FR (lot 2b.2a, draft) : SQLite réintégré avec DSN natif, placeholder Setup, chemin canonique existant et exclusion exacte BDD/WAL/SHM/journal des snapshots de sources. Le test réel de rollback tardif reste obligatoire et utilise une BDD WAL dans backend/var.
+
+EN (lot 2b.2a, draft): SQLite restored with native DSN, Setup placeholder, existing canonical path and exact DB/WAL/SHM/journal exclusions. The real late-failure rollback test remains mandatory and uses a WAL database in backend/var.

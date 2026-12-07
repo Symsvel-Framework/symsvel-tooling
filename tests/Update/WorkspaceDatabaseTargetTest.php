@@ -41,6 +41,35 @@ final class WorkspaceDatabaseTargetTest extends TestCase
         }
     }
 
+    public function testSqliteSetupPathAndExactDatabaseFiles(): void
+    {
+        $backend = sys_get_temp_dir().'/symsvel-sqlite-'.bin2hex(random_bytes(8));
+        mkdir($backend.'/var', 0775, true);
+        try {
+            $database = new \PDO('sqlite:'.$backend.'/var/db.sqlite');
+            $database->exec('CREATE TABLE fixture (id INTEGER)');
+            $database = null;
+            $target = WorkspaceDatabaseTarget::fromUrl('sqlite:///%kernel.project_dir%/var/db.sqlite', $backend);
+            $path = str_replace('\\', '/', realpath($backend.'/var/db.sqlite'));
+            self::assertSame([$path, $path.'-wal', $path.'-shm', $path.'-journal'], $target->databaseFiles());
+            $target->assertConnectionParameters(['driver' => 'pdo_sqlite', 'path' => $path]);
+            $relative = WorkspaceDatabaseTarget::fromUrl('sqlite:///var/db.sqlite', $backend);
+            self::assertSame($target->checkpointUrl(), $relative->checkpointUrl());
+            self::assertSame($target->childEnvironment(), $relative->childEnvironment());
+            if (PHP_OS_FAMILY !== 'Windows') {
+                symlink($path, $path.'-wal');
+                try {
+                    $target->assertSafeFiles();
+                    self::fail('Linked SQLite sidecar accepted.');
+                } catch (\RuntimeException) {
+                    self::assertTrue(is_link($path.'-wal'));
+                }
+            }
+        } finally {
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($backend);
+        }
+    }
+
     public function testTargetChangingQueryOptionsAndSystemDatabasesAreRejected(): void
     {
         foreach ([

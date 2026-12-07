@@ -148,8 +148,10 @@ final class ComposerTransactionRunner
             $databaseEnvironment->resolve($backend),
             in_array($setupState, [SetupState::RUNNING, SetupState::DATABASE_READY, SetupState::COMPLETED], true),
             $bootstrap || $optionalBootstrap,
+            $backend,
         );
         $databaseUrl = $target?->checkpointUrl();
+        $databaseFiles = $target?->databaseFiles() ?? [];
         $databaseProcessEnv = $target?->childEnvironment() ?? [];
         $databaseBackup = new WorkspaceDatabaseBackup();
         $databaseCheckpoint = null;
@@ -157,9 +159,9 @@ final class ComposerTransactionRunner
         $migrationJournalExisted = file_exists($migrationJournal) || is_link($migrationJournal);
         $detector = new SvelteBuildScopeDetector();
         $initialInventory = $interfaceUpdates === null ? [] : $detector->readInventory($backend);
-        $initialFiles = $this->workspaceFiles($backend);
+        $initialFiles = $this->workspaceFiles($backend, $databaseFiles);
         $transaction = $this->snapshots->begin($backend);
-        $workspaceSnapshot = new WorkspaceFileSnapshot($backend, $transaction);
+        $workspaceSnapshot = new WorkspaceFileSnapshot($backend, $transaction, databaseFiles: $databaseFiles);
         $receipts = new MigrationReceiptSnapshot(dirname($backend), $transaction);
         $vendorSnapshot = new RuntimeArtifactSnapshot($backend, $transaction.'/backend', ['vendor']);
         /** @var list<RuntimeArtifactSnapshot> $runtimeSnapshots */
@@ -167,6 +169,7 @@ final class ComposerTransactionRunner
         try {
             if ($databaseUrl !== null) {
                 $receipts->capture();
+                $target?->assertSafeFiles();
                 $databaseCheckpoint = $databaseBackup->capture($backend, $databaseUrl);
             }
             $workspaceSnapshot->capture();
@@ -262,6 +265,7 @@ final class ComposerTransactionRunner
             $recoveryErrors = [];
             if ($databaseCheckpoint !== null) {
                 try {
+                    $target?->assertSafeFiles();
                     $databaseBackup->restore($databaseUrl, $databaseCheckpoint);
                     // The receipt registry lives outside backend/, so a source
                     // rollback alone cannot restore its database correspondence.
@@ -298,7 +302,7 @@ final class ComposerTransactionRunner
                 if (!is_file($backend.'/composer.lock')) {
                     throw new \RuntimeException('Initial composer.lock missing after restoration.');
                 }
-                $restoredFiles = $this->workspaceFiles($backend);
+                $restoredFiles = $this->workspaceFiles($backend, $databaseFiles);
                 $changedFiles = array_keys(array_diff_assoc($restoredFiles, $initialFiles));
                 $changedFiles = array_unique(array_merge($changedFiles, array_keys(array_diff_key($initialFiles, $restoredFiles))));
                 if ($changedFiles !== []) {
@@ -649,14 +653,14 @@ final class ComposerTransactionRunner
      *
      * @return array<string, string>
      */
-    private function workspaceFiles(string $backend): array
+    private function workspaceFiles(string $backend, array $databaseFiles = []): array
     {
         $files = [];
         foreach (['backend' => $backend, 'bo' => dirname($backend).'/bo', 'app' => dirname($backend).'/app', 'front' => dirname($backend).'/front'] as $component => $directory) {
             if (!is_dir($directory)) {
                 continue;
             }
-            foreach ($this->projectFiles($directory, $component === 'backend') as $path => $fingerprint) {
+            foreach ($this->projectFiles($directory, $component === 'backend', $databaseFiles) as $path => $fingerprint) {
                 $files[$component.'/'.$path] = $fingerprint;
             }
         }
@@ -665,7 +669,7 @@ final class ComposerTransactionRunner
     }
 
     /** @return array<string, string> */
-    private function projectFiles(string $backend, bool $isBackend): array
+    private function projectFiles(string $backend, bool $isBackend, array $databaseFiles = []): array
     {
         $files = [];
         // Prune dependency and transaction directories before traversal, not after.
@@ -673,8 +677,11 @@ final class ComposerTransactionRunner
         $directory = new \RecursiveDirectoryIterator($backend, \FilesystemIterator::SKIP_DOTS);
         $filtered = new \RecursiveCallbackFilterIterator(
             $directory,
-            static function (\SplFileInfo $entry) use ($backend, $isBackend): bool {
+            static function (\SplFileInfo $entry) use ($backend, $isBackend, $databaseFiles): bool {
                 $relative = str_replace(DIRECTORY_SEPARATOR, '/', substr($entry->getPathname(), strlen($backend) + 1));
+                if (in_array(str_replace(DIRECTORY_SEPARATOR, '/', $entry->getPathname()), $databaseFiles, true)) {
+                    return false;
+                }
                 if ($isBackend && WorkspaceFileSnapshot::isBackendRuntimePath($relative)) {
                     return false;
                 }

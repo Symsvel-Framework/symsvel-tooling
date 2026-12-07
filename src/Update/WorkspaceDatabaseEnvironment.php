@@ -123,7 +123,7 @@ PHP;
      * the example URL, and never perform a database transaction during bootstrap.
      * @param array{environment: string, url: ?string, explicit: bool} $effective
      */
-    public function checkpointTarget(array $effective, bool $configured, bool $bootstrap): ?WorkspaceDatabaseTarget
+    public function checkpointTarget(array $effective, bool $configured, bool $bootstrap, ?string $backend = null): ?WorkspaceDatabaseTarget
     {
         if ($bootstrap && $effective['explicit']) {
             throw self::error('checkpoint_mismatch');
@@ -140,7 +140,7 @@ PHP;
         if ($effective['url'] === null || $effective['url'] === '') {
             throw self::error('checkpoint_mismatch');
         }
-        return WorkspaceDatabaseTarget::fromUrl($effective['url']);
+        return WorkspaceDatabaseTarget::fromUrl($effective['url'], $backend);
     }
 
     public static function message(string $key, string $locale): string
