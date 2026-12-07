@@ -178,6 +178,12 @@ final class WorkspaceTransactionLock
     }
 
     /** A nested caller must pass the live guard, not acquire a second lock. */
+    public function transactionId(string $backend): string
+    {
+        $this->assertHeldFor($backend);
+        return $this->marker() ?? throw self::error('not_held');
+    }
+
     public function assertHeldFor(string $backend): void
     {
         if (!is_resource($this->handle) || realpath($backend) !== $this->backend) {

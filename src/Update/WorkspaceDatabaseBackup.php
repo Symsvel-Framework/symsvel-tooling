@@ -16,7 +16,7 @@ final class WorkspaceDatabaseBackup
     public function __construct(private readonly bool $strictDevelopmentRouting = false) {}
 
     /** @return array{driver: string, path: string, identity?: list<string>} */
-    public function capture(string $backend, string $databaseUrl, ?array $expectedIdentity = null): array
+    public function capture(string $backend, string $databaseUrl, ?array $expectedIdentity = null, ?string $transactionDirectory = null): array
     {
         $parts = $this->parse($databaseUrl);
         $driver = $this->driver($parts);
@@ -27,6 +27,15 @@ final class WorkspaceDatabaseBackup
         $directory = rtrim($backend, '/').'/.symsvel/transactions';
         if (is_link($directory) || (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory))) {
             throw new \RuntimeException('Database transaction directory inaccessible.');
+        }
+        if ($transactionDirectory !== null) {
+            $root = realpath($directory);
+            $actual = realpath($transactionDirectory);
+            if ($root === false || $actual === false || dirname($actual) !== $root
+                || is_link($transactionDirectory) || !preg_match('/^[a-f0-9]{32}$/D', basename($actual))) {
+                throw WorkspaceDatabaseEnvironment::error('recovery_evidence_failed');
+            }
+            $directory = $actual;
         }
         $path = tempnam($directory, '.database-');
         if ($path === false) {

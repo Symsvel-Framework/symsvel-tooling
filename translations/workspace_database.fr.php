@@ -10,4 +10,6 @@ return [
     'client_routing_unsupported' => 'La configuration de connexion du client BDD natif ne peut pas être qualifiée de manière sûre. Vérifiez son environnement et ses options privés.',
     'identity_unavailable' => 'Impossible de vérifier l’identité de l’instance SQL. Conservez tout checkpoint et vérifiez la configuration privée de connexion.',
     'identity_mismatch' => 'L’identité de l’instance SQL diffère de la cible qualifiée du checkpoint. Opération refusée ; conservez tout checkpoint.',
+    'recovery_evidence_failed' => 'Impossible de conserver les preuves de récupération BDD. Conservez le checkpoint transactionnel pour vérification manuelle.',
+    'recovery_archive_changed' => 'Le checkpoint BDD est absent, dangereux ou altéré. Restauration refusée ; conservez les preuves.',
 ];

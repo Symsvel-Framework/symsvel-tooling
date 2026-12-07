@@ -187,6 +187,15 @@ final class WorkspaceDatabaseTarget
         return ['APP_ENV' => 'dev', 'DATABASE_URL' => $this->url];
     }
 
+    /** Operator evidence deliberately excludes credentials and the original DSN. */
+    public function recoveryTarget(): array
+    {
+        if ($this->params['driver'] === 'pdo_sqlite') {
+            return ['driver' => 'pdo_sqlite', 'path' => $this->params['path']];
+        }
+        return array_intersect_key($this->params, array_flip(['driver', 'host', 'port', 'dbname']));
+    }
+
     public function checkpointUrl(): string
     {
         return $this->checkpointUrl;

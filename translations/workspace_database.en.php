@@ -10,4 +10,6 @@ return [
     'client_routing_unsupported' => 'The native database client routing configuration cannot be qualified safely. Check the private client environment and options.',
     'identity_unavailable' => 'Unable to verify the SQL instance identity. Preserve any checkpoint and check the private connection configuration.',
     'identity_mismatch' => 'The SQL instance identity differs from the qualified checkpoint target. Operation refused; preserve any checkpoint.',
+    'recovery_evidence_failed' => 'Unable to persist database recovery evidence. Preserve the transaction checkpoint for manual verification.',
+    'recovery_archive_changed' => 'The database checkpoint is missing, unsafe or altered. Restoration refused; preserve the evidence.',
 ];

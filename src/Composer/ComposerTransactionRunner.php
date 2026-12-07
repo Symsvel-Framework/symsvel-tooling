@@ -19,6 +19,7 @@ use SymSvel\Tooling\Update\WorkspaceDatabaseBackup;
 use SymSvel\Tooling\Update\WorkspaceDatabaseEnvironment;
 use SymSvel\Tooling\Update\WorkspaceDoctrineConnectionProbe;
 use SymSvel\Tooling\Update\WorkspaceSqlIdentity;
+use SymSvel\Tooling\Update\WorkspaceDatabaseRecoveryJournal;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
 use SymSvel\Tooling\Update\WorkspaceRecoveryRequired;
@@ -169,6 +170,7 @@ final class ComposerTransactionRunner
         };
         $databaseBackup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
         $databaseCheckpoint = null;
+        $databaseRecovery = null;
         $migrationJournal = dirname($backend).'/.symsvel/migration-recovery.json';
         $migrationJournalExisted = file_exists($migrationJournal) || is_link($migrationJournal);
         $detector = new SvelteBuildScopeDetector();
@@ -184,7 +186,9 @@ final class ComposerTransactionRunner
             if ($databaseUrl !== null) {
                 $receipts->capture();
                 $target?->assertSafeFiles();
-                $databaseCheckpoint = $databaseBackup->capture($backend, $databaseUrl, $expectedIdentity);
+                $databaseRecovery = new WorkspaceDatabaseRecoveryJournal($transaction, $lock->transactionId($backend), $target->recoveryTarget());
+                $databaseCheckpoint = $databaseBackup->capture($backend, $databaseUrl, $expectedIdentity, $transaction);
+                $databaseRecovery->captured($databaseCheckpoint);
             }
             $workspaceSnapshot->capture();
             $vendorSnapshot->capture();
@@ -294,10 +298,12 @@ final class ComposerTransactionRunner
             if ($databaseCheckpoint !== null) {
                 try {
                     $target?->assertSafeFiles();
+                    $databaseRecovery->beforeRestore($databaseCheckpoint);
                     $databaseBackup->restore($databaseUrl, $databaseCheckpoint);
                     // The receipt registry lives outside backend/, so a source
                     // rollback alone cannot restore its database correspondence.
                     $receipts->restore();
+                    $databaseRecovery->databaseRestored();
                 } catch (\Throwable $recovery) {
                     $recoveryErrors[] = 'DB / PostgreSQL: '.$recovery->getMessage();
                 }
@@ -350,6 +356,13 @@ final class ComposerTransactionRunner
                     $progress('Migration recovery journal cleared after verified PostgreSQL restoration.'.PHP_EOL);
                 }
             }
+            if ($recoveryErrors === [] && $databaseRecovery !== null) {
+                try {
+                    $databaseRecovery->workspaceRestored();
+                } catch (\Throwable $evidenceFailure) {
+                    $recoveryErrors[] = $evidenceFailure->getMessage();
+                }
+            }
             if ($recoveryErrors !== []) {
                 throw new WorkspaceRecoveryRequired(
                     'Composer failed: '.$failure->getMessage().'; incomplete recovery: '.implode(' ; ', $recoveryErrors).
@@ -358,9 +371,7 @@ final class ComposerTransactionRunner
                     $failure,
                 );
             }
-            if ($databaseCheckpoint !== null) {
-                $databaseBackup->discard($databaseCheckpoint);
-            }
+            // Database archive and journal are part of the same cleanup unit.
             // Recovery has been verified. Cleanup is separate housekeeping.
             try {
                 $registry = new WorkspaceCleanupRegistry($backend);
@@ -391,8 +402,12 @@ final class ComposerTransactionRunner
             }
             throw new \RuntimeException('Composer operation cancelled and dependencies restored: '.$failureMessage, 0, $failure);
         }
-        if ($databaseCheckpoint !== null) {
-            $databaseBackup->discard($databaseCheckpoint);
+        if ($databaseRecovery !== null) {
+            try {
+                $databaseRecovery->committed();
+            } catch (\Throwable $failure) {
+                throw new WorkspaceRecoveryRequired($failure->getMessage(), 0, $failure);
+            }
         }
         // Composer has succeeded. Register the checkpoint before deleting anything:
         // an interrupted cleanup can be retried without turning success into failure.
