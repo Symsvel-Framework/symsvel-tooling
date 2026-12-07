@@ -119,23 +119,28 @@ PHP;
     }
 
     /**
-     * Interim fail-closed gate while the native DBAL target and child-command
-     * pinning are qualified. Never permit a legacy checkpoint for a different URL.
+     * Resolve an explicitly configured development database; never authorize
+     * the example URL, and never perform a database transaction during bootstrap.
      * @param array{environment: string, url: ?string, explicit: bool} $effective
      */
-    public function assertLegacyCheckpoint(?string $legacy, array $effective, bool $configured): void
+    public function checkpointTarget(array $effective, bool $configured, bool $bootstrap): ?WorkspaceDatabaseTarget
     {
-        if ($legacy === null && !$effective['explicit'] && !$configured) {
-            return;
-        }
-        if ($legacy === null || !$effective['explicit'] || $effective['url'] !== $legacy) {
+        if ($bootstrap && $effective['explicit']) {
             throw self::error('checkpoint_mismatch');
         }
-        // Back's test environment adds a DBAL dbname suffix. Production uses a
-        // distinct delivery contract. Neither is authorized by this dev gate.
+        if (!$effective['explicit']) {
+            if ($configured) {
+                throw self::error('checkpoint_mismatch');
+            }
+            return null;
+        }
         if ($effective['environment'] !== 'dev') {
             throw self::error('environment_refused');
         }
+        if ($effective['url'] === null || $effective['url'] === '') {
+            throw self::error('checkpoint_mismatch');
+        }
+        return WorkspaceDatabaseTarget::fromUrl($effective['url']);
     }
 
     public static function message(string $key, string $locale): string
@@ -150,7 +155,7 @@ PHP;
         return $translator->trans($key);
     }
 
-    private static function error(string $key): \RuntimeException
+    public static function error(string $key): \RuntimeException
     {
         $locale = getenv('LC_ALL') ?: (getenv('LC_MESSAGES') ?: (getenv('LANG') ?: 'en'));
         return new \RuntimeException(self::message($key, $locale));

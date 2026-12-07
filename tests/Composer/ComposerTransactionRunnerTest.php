@@ -734,8 +734,9 @@ final class ComposerTransactionRunnerTest extends TestCase
         file_put_contents($receiptPath, $receiptBefore);
         try {
             $sql("DROP TABLE IF EXISTS symsvel_partial_created; DROP TABLE IF EXISTS symsvel_partial_original; CREATE TABLE symsvel_partial_original (id INTEGER PRIMARY KEY, value TEXT); INSERT INTO symsvel_partial_original VALUES (1, 'before');");
-            $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $backend) use ($sql, $receiptPath): void {
+            $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $backend, ?callable $progress, array $environment) use ($sql, $receiptPath, $url): void {
                 self::assertSame(['composer', 'update', 'existing'], $command);
+                self::assertSame(['APP_ENV' => 'dev', 'DATABASE_URL' => $url], $environment);
                 file_put_contents($backend.'/composer.lock', '{"mutated":true}');
                 $sql("UPDATE symsvel_partial_original SET value='after'; CREATE TABLE symsvel_partial_created (id INTEGER); INSERT INTO symsvel_partial_created VALUES (7);");
                 file_put_contents($receiptPath, '{"schema":1,"entries":{"new":true}}');
@@ -1061,11 +1062,11 @@ final class ComposerTransactionRunnerTest extends TestCase
         }
     }
 
-    public function testEffectiveDatabaseConflictRefusesBeforeCheckpointOrComposer(): void
+    public function testUnsupportedEffectiveDatabaseOptionRefusesBeforeCheckpointOrComposer(): void
     {
         file_put_contents($this->backend.'/.env', "APP_ENV=dev\nDATABASE_URL=\"sqlite:///example\"\n");
         file_put_contents($this->backend.'/.env.local', "DATABASE_URL=\"postgresql://localhost/first\"\n");
-        file_put_contents($this->backend.'/.env.dev.local', "DATABASE_URL=\"postgresql://localhost/second\"\n");
+        file_put_contents($this->backend.'/.env.dev.local', "DATABASE_URL=\"postgresql://user@localhost/second?dbname=other\"\n");
         $runner = new ComposerTransactionRunner(commandRunner: static function (): void {
             self::fail('Composer must not start with a mismatched checkpoint.');
         });

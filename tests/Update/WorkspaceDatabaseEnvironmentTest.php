@@ -50,23 +50,38 @@ final class WorkspaceDatabaseEnvironmentTest extends TestCase
         self::assertSame(['environment' => 'test', 'url' => 'postgresql://localhost/testing', 'explicit' => true], $this->resolve(['APP_ENV' => 'test']));
     }
 
-    public function testGateRejectsMismatchAndEnvironmentOnlyBeforeMutation(): void
+    public function testEffectiveEnvironmentOnlyTargetAndExplicitPinning(): void
     {
-        file_put_contents($this->root.'/.env.local', 'DATABASE_URL="postgresql://localhost/local"'."\n");
+        file_put_contents($this->root.'/.env.local', 'DATABASE_URL="postgresql://user:local@localhost/local"'."\n");
         $resolver = new WorkspaceDatabaseEnvironment();
-        $resolver->assertLegacyCheckpoint('postgresql://localhost/local', $this->resolve(), true);
         $effective = $this->resolve(['DATABASE_URL' => 'postgresql://user:secret@localhost/external']);
-        foreach (['postgresql://localhost/local', null] as $legacy) {
+        $target = $resolver->checkpointTarget($effective, true, false);
+        self::assertNotNull($target);
+        self::assertSame(['APP_ENV' => 'dev', 'DATABASE_URL' => $effective['url']], $target->childEnvironment());
+        self::assertSame('postgresql://user:secret@localhost:5432/external', $target->checkpointUrl());
+        unlink($this->root.'/.env.local');
+        self::assertSame($target->checkpointUrl(), $resolver->checkpointTarget($this->resolve(['DATABASE_URL' => $effective['url']]), true, false)?->checkpointUrl());
+    }
+
+    public function testConfiguredExampleAndBootstrapWithExternalDatabaseFailClosed(): void
+    {
+        $resolver = new WorkspaceDatabaseEnvironment();
+        self::assertNull($resolver->checkpointTarget($this->resolve(), false, true));
+        foreach ([
+            [$this->resolve(), true, false],
+            [$this->resolve(['DATABASE_URL' => 'postgresql://user:secret@localhost/external']), false, true],
+            [['environment' => 'test', 'url' => 'postgresql://user:secret@localhost/local', 'explicit' => true], true, false],
+            [['environment' => 'dev', 'url' => 'postgresql://user:secret@localhost/local?dbname=other', 'explicit' => true], true, false],
+            [['environment' => 'dev', 'url' => 'sqlite:///%kernel.project_dir%/var/local.sqlite', 'explicit' => true], true, false],
+        ] as [$effective, $configured, $bootstrap]) {
             try {
-                $resolver->assertLegacyCheckpoint($legacy, $effective, true);
-                self::fail('Mismatched or missing legacy checkpoint accepted.');
+                $resolver->checkpointTarget($effective, $configured, $bootstrap);
+                self::fail('Unsafe checkpoint authorized.');
             } catch (\RuntimeException $error) {
                 self::assertStringNotContainsString('secret', $error->getMessage());
                 self::assertStringNotContainsString('postgresql://', $error->getMessage());
             }
         }
-        $this->expectException(\RuntimeException::class);
-        $resolver->assertLegacyCheckpoint('postgresql://localhost/local', ['environment' => 'test', 'url' => 'postgresql://localhost/local', 'explicit' => true], true);
     }
 
     public function testTranslationsHaveIdenticalKeysAndEnglishFallback(): void

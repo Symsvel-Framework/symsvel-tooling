@@ -4,4 +4,6 @@ return [
     'resolution_failed' => 'Impossible de résoudre la configuration effective de la base. Vérifiez la configuration privée ; aucune transaction n’a été démarrée.',
     'checkpoint_mismatch' => 'La configuration effective de la base ne correspond pas à une cible de sauvegarde autorisée. Transaction refusée avant mutation.',
     'environment_refused' => 'Le checkpoint de base n’est pas qualifié pour cet environnement applicatif. Transaction refusée avant mutation.',
+    'unsupported_target' => 'Les options de connexion ne peuvent pas être reproduites de manière sûre par le client de sauvegarde. Transaction refusée avant mutation.',
+    'sqlite_pending' => 'La qualification du checkpoint transactionnel SQLite est incomplète. Transaction refusée avant mutation.',
 ];

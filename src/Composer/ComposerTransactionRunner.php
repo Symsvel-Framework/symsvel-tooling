@@ -142,14 +142,15 @@ final class ComposerTransactionRunner
         if (!is_file($backend.'/composer.lock')) {
             throw new \RuntimeException('An initial composer.lock is required to guarantee dependency restoration.');
         }
-        $databaseUrl = $this->databaseUrl($backend);
         $databaseEnvironment = new WorkspaceDatabaseEnvironment();
         $setupState = (new SetupState())->read(dirname($backend));
-        $databaseEnvironment->assertLegacyCheckpoint(
-            $databaseUrl,
+        $target = $databaseEnvironment->checkpointTarget(
             $databaseEnvironment->resolve($backend),
             in_array($setupState, [SetupState::RUNNING, SetupState::DATABASE_READY, SetupState::COMPLETED], true),
+            $bootstrap || $optionalBootstrap,
         );
+        $databaseUrl = $target?->checkpointUrl();
+        $databaseProcessEnv = $target?->childEnvironment() ?? [];
         $databaseBackup = new WorkspaceDatabaseBackup();
         $databaseCheckpoint = null;
         $migrationJournal = dirname($backend).'/.symsvel/migration-recovery.json';
@@ -209,14 +210,14 @@ final class ComposerTransactionRunner
             }
             $removedVersions = [];
             if ($arguments[0] === 'remove') {
-                $removedVersions = $this->removeModuleMigrations($backend, $arguments, $databaseUrl, $progress);
+                $removedVersions = $this->removeModuleMigrations($backend, $arguments, $databaseUrl, $progress, $databaseProcessEnv);
             }
-            $this->prepareDevelopmentModuleRepositories($backend, $arguments, $progress);
+            $this->prepareDevelopmentModuleRepositories($backend, $arguments, $progress, $databaseProcessEnv);
             // Composer's post-update scripts run cache:clear before the application's
             // legacy module-sync hook. Defer them until ownership is refreshed.
             $deferScripts = is_file($backend.'/bin/console');
             $composerArguments = array_merge(['composer'], $arguments, $deferScripts ? ['--no-scripts'] : []);
-            $this->execute($composerArguments, $backend, $progress);
+            $this->execute($composerArguments, $backend, $progress, $databaseProcessEnv);
             // Verify resolved optional packages and native preservation before
             // any application post-update script or Symfony module sync.
             $optionalGuard?->after();
@@ -228,22 +229,22 @@ final class ComposerTransactionRunner
                 // Global updates own the final builds; the existing hook still
                 // publishes module sources and routes before migrations.
                 $this->execute(['composer', 'run-script', 'post-update-cmd'], $backend, $progress,
-                    $interfaceUpdates === null ? [] : ['SYMSVEL_DEFER_BUILDS' => '1']);
+                    $databaseProcessEnv + ($interfaceUpdates === null ? [] : ['SYMSVEL_DEFER_BUILDS' => '1']));
 
             }
             // Ownership compilation consumes the refreshed Composer module inventory.
             // Publish it before booting the container for migrations or settings.
             if (is_file($backend.'/bin/console')) {
-                $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:module:sync', '--source=composer', '--no-interaction'], $backend, $progress);
+                $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:module:sync', '--source=composer', '--no-interaction'], $backend, $progress, $databaseProcessEnv);
             }
-            $this->applyComposerMigrations($backend, $databaseUrl, $progress, $bootstrap || $optionalBootstrap);
+            $this->applyComposerMigrations($backend, $databaseUrl, $progress, $bootstrap || $optionalBootstrap, $databaseProcessEnv);
             if ($databaseUrl !== null && is_file($backend.'/vendor/symsvel-framework/module-settings/back/src/SettingsBundle.php')) {
-                $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:settings:sync', '--no-interaction'], $backend, $progress);
+                $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:settings:sync', '--no-interaction'], $backend, $progress, $databaseProcessEnv);
             }
             // The bundle owns its tables and import logic. Tooling only invokes
             // the post-migration operation while the Composer rollback is active.
             if ($databaseUrl !== null && is_file($backend.'/vendor/symsvel-framework/module-languages/back/src/LanguagesBundle.php')) {
-                $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:languages:translations:sync', '--no-interaction'], $backend, $progress);
+                $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:languages:translations:sync', '--no-interaction'], $backend, $progress, $databaseProcessEnv);
             }
             $this->removeCompiledMigrations($backend, $removedVersions);
             if ($interfaceUpdates !== null) {
@@ -251,7 +252,7 @@ final class ComposerTransactionRunner
                 $this->buildNativeInterfaces($backend, $interfaceUpdates, $changedScopes, $progress);
             }
             if ($backUpdate !== null || $interfaceUpdates !== null) {
-                $this->execute(['composer', 'audit', '--locked'], $backend, $progress);
+                $this->execute(['composer', 'audit', '--locked'], $backend, $progress, $databaseProcessEnv);
                 $backUpdate?->commit();
             }
             // The component owner must finish synchronization/build while the
@@ -417,7 +418,7 @@ final class ComposerTransactionRunner
      * @param list<string> $arguments
      * @param null|callable(string):void $progress
      */
-    private function prepareDevelopmentModuleRepositories(string $backend, array $arguments, ?callable $progress): void
+    private function prepareDevelopmentModuleRepositories(string $backend, array $arguments, ?callable $progress, array $databaseProcessEnv = []): void
     {
         if ($arguments[0] !== 'require') {
             return;
@@ -473,9 +474,9 @@ final class ComposerTransactionRunner
                 continue;
             }
             if ($repository['type'] === 'path') {
-                $this->execute(['composer', 'config', '--json', 'repositories.'.$key, json_encode($repository, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)], $backend, $progress);
+                $this->execute(['composer', 'config', '--json', 'repositories.'.$key, json_encode($repository, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)], $backend, $progress, $databaseProcessEnv);
             } else {
-                $this->execute(['composer', 'config', 'repositories.'.$key, 'vcs', $url], $backend, $progress);
+                $this->execute(['composer', 'config', 'repositories.'.$key, 'vcs', $url], $backend, $progress, $databaseProcessEnv);
             }
             $repositories[$key] = $repository;
         }
@@ -529,7 +530,7 @@ final class ComposerTransactionRunner
      *  @param null|callable(string):void $progress
      *  @return list<string> Doctrine versions removed by this transaction
      */
-    private function removeModuleMigrations(string $backend, array $arguments, ?string $databaseUrl, ?callable $progress): array
+    private function removeModuleMigrations(string $backend, array $arguments, ?string $databaseUrl, ?callable $progress, array $databaseProcessEnv = []): array
     {
         $packages = array_values(array_filter(
             array_slice($arguments, 1),
@@ -574,7 +575,7 @@ final class ComposerTransactionRunner
             if ($progress !== null) {
                 $progress('Doctrine down : '.$version.PHP_EOL);
             }
-            $executor->execute($backend, $version, 'down');
+            $executor->execute($backend, $version, 'down', $databaseProcessEnv);
         }
         $registry->write($workspace, $registry->withoutSources($workspace, array_keys($removing)));
         return $orderedVersions;
@@ -598,7 +599,7 @@ final class ComposerTransactionRunner
     }
 
     /** @param null|callable(string):void $progress */
-    private function applyComposerMigrations(string $backend, ?string $databaseUrl, ?callable $progress, bool $bootstrap): void
+    private function applyComposerMigrations(string $backend, ?string $databaseUrl, ?callable $progress, bool $bootstrap, array $databaseProcessEnv = []): void
     {
         $workspace = dirname($backend);
         $registry = new ModuleMigrationRegistry();
@@ -621,7 +622,7 @@ final class ComposerTransactionRunner
                 }
                 return;
             }
-            throw new \RuntimeException('Migrations detected without DATABASE_URL in .env.local: transaction refused.');
+            throw WorkspaceDatabaseEnvironment::error('checkpoint_mismatch');
         }
         if ($progress !== null) {
             $progress('Compiling and executing Composer migrations...'.PHP_EOL);
@@ -629,7 +630,7 @@ final class ComposerTransactionRunner
         $this->execute([
             PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:module:migrations:compile',
             '--source=composer', '--execute', '--no-interaction',
-        ], $backend, $progress);
+        ], $backend, $progress, $databaseProcessEnv);
     }
 
     /** An explicit bootstrap request is valid only before any module migration receipt exists. */
@@ -640,35 +641,6 @@ final class ComposerTransactionRunner
             && $registry->read(dirname($backend)) === []
             && !is_file($backend.'/.env.local')
             && !is_link($backend.'/.env.local');
-    }
-
-    /**
-     * Only enable database checkpoints when a concrete local DATABASE_URL is set.
-     * Never attempt a destructive restore against a default/example .env.
-     */
-    private function databaseUrl(string $backend): ?string
-    {
-        $file = $backend.'/.env.local';
-        if (!is_file($file) || is_link($file)) {
-            return null;
-        }
-        $contents = file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        if ($contents === false) {
-            throw new \RuntimeException('Unable to read .env.local.');
-        }
-        foreach ($contents as $line) {
-            if (preg_match('/^\\s*DATABASE_URL\\s*=\\s*(.*?)\\s*$/', $line, $matches)) {
-                $value = trim($matches[1]);
-                if (strlen($value) >= 2 && (($value[0] === '"' && substr($value, -1) === '"') || ($value[0] === "'" && substr($value, -1) === "'"))) {
-                    $value = substr($value, 1, -1);
-                }
-                if ($value === '') {
-                    throw new \RuntimeException('Empty DATABASE_URL in .env.local.');
-                }
-                return $value;
-            }
-        }
-        return null;
     }
 
     /**
