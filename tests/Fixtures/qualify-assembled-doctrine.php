@@ -48,6 +48,7 @@ check($target !== null && $target->databaseFiles()[0] === $backend.'/recovery-qu
     'qualification.sqlite_effective_target');
 check($probe->required($backend, true), 'qualification.probe_required');
 check($probe->assertMatches($backend, $target, true, true) === null, 'qualification.sqlite_parameters');
+echo "SQLite: real Runtime and Doctrine connection parameters match\n";
 $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
 // Fixture-only observation of the exact native client identity code. No dump,
 // schema changes or database restore are necessary to verify this contract.
@@ -61,10 +62,13 @@ foreach (['postgresql' => 5432, 'mysql' => 3306, 'mariadb' => 3307] as $driver =
     $scheme = $postgres ? 'postgresql' : 'mysql';
     $url = $scheme.'://'.$user.':'.$password.'@127.0.0.1:'.$port.'/symsvel_rollback_ci';
     $target = WorkspaceDatabaseTarget::fromUrl($url, $backend);
-    $expected = $probe->assertMatches($backend, $target, true, true);
-    check(is_array($expected) && ($expected[0] ?? null) === 'symsvel_rollback_ci', 'qualification.doctrine_identity.'.$driver);
+    echo $driver.': qualifying parameters and native service'.PHP_EOL;
+    check($probe->assertMatches($backend, $target, true) === null, 'qualification.doctrine_parameters.'.$driver);
     $actual = $nativeIdentity->invoke($backup, parse_url($target->checkpointUrl()), $scheme);
     check(is_array($actual), 'qualification.native_identity.'.$driver);
+    echo $driver.': parameters and native service qualified; reading Doctrine identity'.PHP_EOL;
+    $expected = $probe->assertMatches($backend, $target, true, true);
+    check(is_array($expected) && ($expected[0] ?? null) === 'symsvel_rollback_ci', 'qualification.doctrine_identity.'.$driver);
     WorkspaceSqlIdentity::assertMatches($expected, $actual);
     if ($driver === 'mariadb') {
         check(stripos($expected[4], 'MariaDB') !== false, 'qualification.mariadb_server');

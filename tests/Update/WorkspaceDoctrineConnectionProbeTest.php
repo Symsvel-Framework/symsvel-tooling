@@ -47,6 +47,9 @@ final class Registry
     public function getConnectionNames(): array { return ['default'=>'fixture']; }
     public function getConnection(): \Doctrine\DBAL\Connection
     {
+        if (is_file(dirname(__DIR__).'/connection-failure')) {
+            throw new \RuntimeException('postgresql://fixture:secret@localhost/fixture');
+        }
         $params = (new \Doctrine\DBAL\Tools\DsnParser(['postgresql'=>'pdo_pgsql']))->parse(getenv('DATABASE_URL'));
         $override = dirname(__DIR__).'/override.json';
         if (is_file($override)) {
@@ -78,6 +81,25 @@ PHP);
             self::assertStringNotContainsString('secret', $error->getMessage());
             self::assertStringNotContainsString('postgresql://', $error->getMessage());
             self::assertNull($error->getPrevious());
+        }
+    }
+
+    public function testPrivateConnectionFailureHasSafeLocalizedStage(): void
+    {
+        file_put_contents($this->root.'/connection-failure', '');
+        $target = WorkspaceDatabaseTarget::fromUrl('postgresql://fixture:secret@localhost/fixture');
+        try {
+            (new WorkspaceDoctrineConnectionProbe())->assertMatches($this->root, $target, true);
+            self::fail('Failed connection probe accepted.');
+        } catch (\SymSvel\Tooling\Update\WorkspaceOperationException $error) {
+            self::assertSame('database.doctrine_probe_connection_failed', $error->reason);
+            self::assertStringNotContainsString('secret', $error->getMessage());
+            self::assertStringNotContainsString('postgresql://', $error->getMessage());
+            self::assertNull($error->getPrevious());
+            self::assertNotSame(
+                \SymSvel\Tooling\Update\WorkspaceDatabaseEnvironment::message('doctrine_probe_connection_failed', 'fr'),
+                \SymSvel\Tooling\Update\WorkspaceDatabaseEnvironment::message('doctrine_probe_connection_failed', 'en')
+            );
         }
     }
 

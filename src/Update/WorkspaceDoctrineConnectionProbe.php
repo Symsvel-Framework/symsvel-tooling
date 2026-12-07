@@ -42,42 +42,62 @@ require_once $backend.'/vendor/autoload_runtime.php';
 return static function (array $context) use ($backend, $readIdentity): \Closure {
     return static function () use ($context, $backend, $readIdentity): int {
         ob_start();
+        // Only fixed stage codes cross the process boundary on failure.
+        $phase = 21;
         try {
             if (($context['APP_ENV'] ?? null) !== 'dev'
                 || ($context['DATABASE_URL'] ?? null) !== getenv('DATABASE_URL')) {
-                return 1;
+                return $phase;
             }
+            $phase = 22;
             $kernel = new \App\Kernel($context['APP_ENV'], (bool) ($context['APP_DEBUG'] ?? false));
             if (realpath($kernel->getProjectDir()) !== realpath($backend)) {
-                return 1;
+                return $phase;
             }
             try {
                 $kernel->boot();
+                $phase = 23;
                 $registry = $kernel->getContainer()->get('doctrine');
                 if (count($registry->getConnectionNames()) !== 1) {
-                    return 1;
+                    return $phase;
                 }
+                $phase = 24;
                 $connection = $registry->getConnection();
                 if (get_class($connection) !== \Doctrine\DBAL\Connection::class) {
-                    return 1;
+                    return $phase;
                 }
                 $params = $connection->getParams();
                 $identity = null;
                 if ($readIdentity && in_array($params['driver'] ?? null, ['pdo_pgsql', 'pdo_mysql'], true)) {
                     // This is a read-only query on the actual Doctrine connection.
-                    $driver = $params['driver'];
-                    $query = $driver === 'pdo_pgsql'
-                        ? "SELECT json_build_array(current_database(), COALESCE(inet_server_addr()::text, ''), COALESCE(inet_server_port(), 0), EXTRACT(EPOCH FROM pg_postmaster_start_time())::text)::text"
-                        : 'SELECT JSON_ARRAY(DATABASE(), @@hostname, @@port, @@server_id, @@version)';
-                    $identity = $connection->fetchOne($query);
-                    $connection->close();
+                    $phase = 25;
+                    try {
+                        $identity = $connection->fetchOne(\SymSvel\Tooling\Update\WorkspaceSqlIdentity::query($params['driver']));
+                    } catch (\Doctrine\DBAL\Exception\DriverException $failure) {
+                        // Only a fixed classification, never raw SQLSTATE, exception
+                        // text, DSN, query or driver output.
+                        return match (substr((string) $failure->getSQLState(), 0, 2)) {
+                            '08' => 28,
+                            '28' => 29,
+                            '42' => 30,
+                            default => $phase,
+                        };
+                    } finally {
+                        $connection->close();
+                    }
                 }
+                $phase = 26;
                 $result = json_encode(['params' => $params, 'identity' => $identity], JSON_THROW_ON_ERROR);
             } finally {
-                $kernel->shutdown();
+                try {
+                    $kernel->shutdown();
+                } catch (\Throwable) {
+                    // A shutdown failure must not certify a successful probe.
+                    return 27;
+                }
             }
         } catch (\Throwable) {
-            return 1;
+            return $phase;
         } finally {
             ob_end_clean();
         }
@@ -98,9 +118,25 @@ PHP;
                 $process = new Process([PhpCliExecutableResolver::resolve(), $file, $backend, $readIdentity ? 'identity' : 'parameters'], $backend, $target->childEnvironment());
                 $process->setTimeout(90);
                 $process->run();
-                if (!$process->isSuccessful()) {
-                    throw new \RuntimeException();
-                }
+            } catch (\Throwable) {
+                throw WorkspaceDatabaseEnvironment::error('doctrine_probe_failed');
+            }
+            if (!$process->isSuccessful()) {
+                throw WorkspaceDatabaseEnvironment::error(match ($process->getExitCode()) {
+                    21 => 'doctrine_probe_context_failed',
+                    22 => 'doctrine_probe_kernel_failed',
+                    23 => 'doctrine_probe_registry_failed',
+                    24 => 'doctrine_probe_connection_failed',
+                    25 => 'doctrine_probe_identity_failed',
+                    26 => 'doctrine_probe_protocol_failed',
+                    27 => 'doctrine_probe_shutdown_failed',
+                    28 => 'doctrine_probe_transport_failed',
+                    29 => 'doctrine_probe_auth_failed',
+                    30 => 'doctrine_probe_query_failed',
+                    default => 'doctrine_probe_failed',
+                });
+            }
+            try {
                 $result = json_decode($process->getOutput(), true, 32, JSON_THROW_ON_ERROR);
                 if (!is_array($result) || !is_array($result['params'] ?? null)
                     || !array_key_exists('identity', $result)
@@ -110,7 +146,7 @@ PHP;
             } catch (\Throwable) {
                 // Kernel boot, Runtime and DBAL errors may include credentials.
                 // Never attach their private process output or exception.
-                throw WorkspaceDatabaseEnvironment::error('doctrine_probe_failed');
+                throw WorkspaceDatabaseEnvironment::error('doctrine_probe_protocol_failed');
             }
             $target->assertConnectionParameters($result['params']);
             if ($readIdentity && in_array($result['params']['driver'] ?? null, ['pdo_pgsql', 'pdo_mysql'], true)) {
