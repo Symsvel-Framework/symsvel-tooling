@@ -83,3 +83,7 @@ EN (lot 2c.1, draft): development checkpoints use explicit native client routing
 FR : les clients MySQL 8.0 sans --no-login-paths utilisent MYSQL_TEST_LOGIN_FILE explicitement vide pour empêcher la lecture de .mylogin.cnf, conformément au code natif MySQL 8.0.46. Les clients non qualifiés restent refusés.
 
 EN: MySQL 8.0 clients without --no-login-paths receive explicitly empty MYSQL_TEST_LOGIN_FILE to prevent .mylogin.cnf loading, as implemented in native MySQL 8.0.46. Unqualified clients remain refused.
+
+FR (lot 2c.2, draft) : empreinte SQL read-only comparée entre Doctrine, clients de checkpoint et restauration réseau ; la connexion de maintenance PostgreSQL doit correspondre à la même instance. Une divergence refuse la restauration et conserve le checkpoint. Cette empreinte n'est pas une identité physique absolue derrière un proxy ou cluster. Reprise contrôlée et qualification Back assemblé encore ouvertes.
+
+EN (lot 2c.2, draft): read-only SQL fingerprints compared between Doctrine, checkpoint clients and network restore; PostgreSQL maintenance connection must match the instance. Mismatch refuses restore and retains the checkpoint. This is not absolute physical identity behind a proxy or cluster. Controlled recovery and assembled Back qualification remain open.

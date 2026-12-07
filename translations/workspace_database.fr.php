@@ -8,4 +8,6 @@ return [
     'sqlite_pending' => 'La qualification du checkpoint transactionnel SQLite est incomplète. Transaction refusée avant mutation.',
     'doctrine_probe_failed' => 'Impossible de qualifier la connexion Doctrine effective du projet. Transaction refusée ou annulée ; vérifiez la configuration privée.',
     'client_routing_unsupported' => 'La configuration de connexion du client BDD natif ne peut pas être qualifiée de manière sûre. Vérifiez son environnement et ses options privés.',
+    'identity_unavailable' => 'Impossible de vérifier l’identité de l’instance SQL. Conservez tout checkpoint et vérifiez la configuration privée de connexion.',
+    'identity_mismatch' => 'L’identité de l’instance SQL diffère de la cible qualifiée du checkpoint. Opération refusée ; conservez tout checkpoint.',
 ];

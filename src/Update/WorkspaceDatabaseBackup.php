@@ -15,11 +15,15 @@ final class WorkspaceDatabaseBackup
 {
     public function __construct(private readonly bool $strictDevelopmentRouting = false) {}
 
-    /** @return array{driver: string, path: string} */
-    public function capture(string $backend, string $databaseUrl): array
+    /** @return array{driver: string, path: string, identity?: list<string>} */
+    public function capture(string $backend, string $databaseUrl, ?array $expectedIdentity = null): array
     {
         $parts = $this->parse($databaseUrl);
         $driver = $this->driver($parts);
+        $identity = $this->strictDevelopmentRouting ? $this->readIdentity($parts, $driver) : null;
+        if ($expectedIdentity !== null) {
+            WorkspaceSqlIdentity::assertMatches($expectedIdentity, $identity ?? []);
+        }
         $directory = rtrim($backend, '/').'/.symsvel/transactions';
         if (is_link($directory) || (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory))) {
             throw new \RuntimeException('Database transaction directory inaccessible.');
@@ -51,14 +55,19 @@ final class WorkspaceDatabaseBackup
             if (!is_file($path) || filesize($path) === 0) {
                 throw new \RuntimeException('Empty database checkpoint.');
             }
-            return ['driver' => $driver, 'path' => $path];
+            $checkpoint = ['driver' => $driver, 'path' => $path];
+            if ($identity !== null) {
+                WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
+                $checkpoint['identity'] = $identity;
+            }
+            return $checkpoint;
         } catch (\Throwable $failure) {
             @unlink($path);
             throw $failure;
         }
     }
 
-    /** @param array{driver: string, path: string} $checkpoint */
+    /** @param array{driver: string, path: string, identity?: list<string>} $checkpoint */
     public function restore(string $databaseUrl, array $checkpoint): void
     {
         if (is_link($checkpoint['path']) || !is_file($checkpoint['path']) || filesize($checkpoint['path']) === 0) {
@@ -68,6 +77,14 @@ final class WorkspaceDatabaseBackup
         $driver = $this->driver($parts);
         if ($driver !== $checkpoint['driver']) {
             throw new \RuntimeException('Database engine differs from checkpoint.');
+        }
+        $identity = null;
+        if ($this->strictDevelopmentRouting && $driver !== 'sqlite') {
+            $identity = $checkpoint['identity'] ?? [];
+            if (!is_array($identity) || $identity === []) {
+                throw WorkspaceDatabaseEnvironment::error('identity_unavailable');
+            }
+            WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
         }
         if ($driver === 'sqlite') {
             $this->run(['sqlite3', $this->sqlitePath($parts), '.restore '.$this->sqliteShellPath($checkpoint['path'])]);
@@ -93,6 +110,13 @@ final class WorkspaceDatabaseBackup
                 static fn (string $arg): string => str_starts_with($arg, '--dbname=') ? '--dbname=postgres' : $arg,
                 $connection,
             );
+            if ($identity !== null) {
+                $maintenanceIdentity = $this->readIdentity($parts, $driver, true);
+                WorkspaceSqlIdentity::assertMatches($identity, $maintenanceIdentity ?? [], false);
+                if (($maintenanceIdentity[0] ?? null) !== 'postgres') {
+                    throw WorkspaceDatabaseEnvironment::error('identity_mismatch');
+                }
+            }
             try {
                 $this->run([
                     'pg_restore', '--exit-on-error', '--create', '--clean', '--if-exists',
@@ -125,9 +149,32 @@ final class WorkspaceDatabaseBackup
         } else {
             throw new \DomainException('Global restoration not supported for '.$driver.'.');
         }
+        if ($identity !== null) {
+            WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
+        }
     }
 
-    /** @param array{driver: string, path: string} $checkpoint */
+    /** @return list<string>|null */
+    private function readIdentity(array $parts, string $driver, bool $maintenance = false): ?array
+    {
+        if ($driver === 'sqlite') {
+            return null;
+        }
+        $query = WorkspaceSqlIdentity::query($driver);
+        if ($driver === 'postgresql') {
+            [$connection, $env] = $this->postgresConnection($parts);
+            if ($maintenance) {
+                $connection = array_map(static fn (string $arg): string => str_starts_with($arg, '--dbname=') ? '--dbname=postgres' : $arg, $connection);
+            }
+            return WorkspaceSqlIdentity::readClient(['psql', '--no-psqlrc', '--no-align', '--tuples-only',
+                '--no-password', '--set=ON_ERROR_STOP=1', ...$connection, '--command='.$query], $env);
+        }
+        [$connection, $env, $database] = $this->mysqlConnection($parts);
+        return WorkspaceSqlIdentity::readClient(['mysql', ...WorkspaceSqlClientRouting::mysqlClientOptions('mysql'),
+            '--batch', '--raw', '--skip-column-names', ...$connection, '--database='.$database, '--execute='.$query], $env);
+    }
+
+    /** @param array{driver: string, path: string, identity?: list<string>} $checkpoint */
     public function discard(array $checkpoint): void
     {
         if (is_file($checkpoint['path']) && !unlink($checkpoint['path'])) {

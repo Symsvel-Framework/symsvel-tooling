@@ -84,6 +84,16 @@ final class WorkspaceDatabaseBackupTest extends TestCase
                 $sql('DROP TABLE IF EXISTS symsvel_new_table; DROP TABLE IF EXISTS symsvel_initial_table; CREATE TABLE symsvel_initial_table (id INTEGER PRIMARY KEY, label VARCHAR(64)); INSERT INTO symsvel_initial_table VALUES (1, \'original\');');
                 $checkpoint = $backup->capture($root, $url);
                 $sql('UPDATE symsvel_initial_table SET label = \'changed\'; CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
+                self::assertNotEmpty($checkpoint['identity']);
+                $wrong = $checkpoint;
+                $wrong['identity'][1] .= '-different';
+                try {
+                    $backup->restore($url, $wrong);
+                    self::fail('Mismatched server identity accepted.');
+                } catch (\RuntimeException) {
+                    self::assertSame('changed', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
+                    self::assertFileExists($checkpoint['path']);
+                }
                 $backup->restore($url, $checkpoint);
                 self::assertSame('original', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
                 self::assertSame('0', $sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='symsvel_rollback_ci' AND table_name='symsvel_new_table'"));
@@ -176,6 +186,15 @@ final class WorkspaceDatabaseBackupTest extends TestCase
             $psql('DROP TABLE IF EXISTS symsvel_new_table; DROP TABLE IF EXISTS symsvel_initial_table; CREATE TABLE symsvel_initial_table (id INTEGER PRIMARY KEY, label TEXT); INSERT INTO symsvel_initial_table VALUES (1, \'original\');');
             $checkpoint = $backup->capture($root, $url);
             $psql('UPDATE symsvel_initial_table SET label = \'changed\'; CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
+            self::assertNotEmpty($checkpoint['identity']);
+            $wrong = $checkpoint;
+            $wrong['identity'][1] .= '-different';
+            try {
+                $backup->restore($url, $wrong);
+                self::fail('Mismatched PostgreSQL instance accepted.');
+            } catch (\RuntimeException) {
+                self::assertFileExists($checkpoint['path']);
+            }
             $backup->restore($url, $checkpoint);
             self::assertSame('original', $psql('SELECT label FROM symsvel_initial_table WHERE id=1'));
             self::assertSame('0', $psql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='symsvel_new_table'"));

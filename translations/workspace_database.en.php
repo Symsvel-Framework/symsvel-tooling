@@ -8,4 +8,6 @@ return [
     'sqlite_pending' => 'SQLite transaction checkpoint qualification is incomplete. Transaction refused before mutation.',
     'doctrine_probe_failed' => 'Unable to qualify the project’s effective Doctrine connection. Transaction refused or cancelled; check the private configuration.',
     'client_routing_unsupported' => 'The native database client routing configuration cannot be qualified safely. Check the private client environment and options.',
+    'identity_unavailable' => 'Unable to verify the SQL instance identity. Preserve any checkpoint and check the private connection configuration.',
+    'identity_mismatch' => 'The SQL instance identity differs from the qualified checkpoint target. Operation refused; preserve any checkpoint.',
 ];

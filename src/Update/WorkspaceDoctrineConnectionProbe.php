@@ -19,11 +19,11 @@ final class WorkspaceDoctrineConnectionProbe
             || file_exists($backend.'/bin/console') || is_link($backend.'/bin/console');
     }
 
-    public function assertMatches(string $backend, WorkspaceDatabaseTarget $target, bool $configured): void
+    public function assertMatches(string $backend, WorkspaceDatabaseTarget $target, bool $configured, bool $readIdentity = false): ?array
     {
         if (!$this->required($backend, $configured)) {
             // Standalone Composer fixtures have no Symfony application.
-            return;
+            return null;
         }
 
         $runtime = $backend.'/vendor/autoload_runtime.php';
@@ -36,10 +36,11 @@ final class WorkspaceDoctrineConnectionProbe
         $source = <<<'PHP'
 <?php
 $backend = $_SERVER['argv'][1];
+$readIdentity = ($_SERVER['argv'][2] ?? '') === 'identity';
 require_once $backend.'/vendor/autoload_runtime.php';
 
-return static function (array $context) use ($backend): \Closure {
-    return static function () use ($context, $backend): int {
+return static function (array $context) use ($backend, $readIdentity): \Closure {
+    return static function () use ($context, $backend, $readIdentity): int {
         ob_start();
         try {
             if (($context['APP_ENV'] ?? null) !== 'dev'
@@ -60,7 +61,18 @@ return static function (array $context) use ($backend): \Closure {
                 if (get_class($connection) !== \Doctrine\DBAL\Connection::class) {
                     return 1;
                 }
-                $result = json_encode($connection->getParams(), JSON_THROW_ON_ERROR);
+                $params = $connection->getParams();
+                $identity = null;
+                if ($readIdentity && in_array($params['driver'] ?? null, ['pdo_pgsql', 'pdo_mysql'], true)) {
+                    // This is a read-only query on the actual Doctrine connection.
+                    $driver = $params['driver'];
+                    $query = $driver === 'pdo_pgsql'
+                        ? "SELECT json_build_array(current_database(), COALESCE(inet_server_addr()::text, ''), COALESCE(inet_server_port(), 0), EXTRACT(EPOCH FROM pg_postmaster_start_time())::text)::text"
+                        : 'SELECT JSON_ARRAY(DATABASE(), @@hostname, @@port, @@server_id, @@version)';
+                    $identity = $connection->fetchOne($query);
+                    $connection->close();
+                }
+                $result = json_encode(['params' => $params, 'identity' => $identity], JSON_THROW_ON_ERROR);
             } finally {
                 $kernel->shutdown();
             }
@@ -83,14 +95,16 @@ PHP;
                 if (file_put_contents($file, $source) !== strlen($source)) {
                     throw new \RuntimeException();
                 }
-                $process = new Process([PhpCliExecutableResolver::resolve(), $file, $backend], $backend, $target->childEnvironment());
+                $process = new Process([PhpCliExecutableResolver::resolve(), $file, $backend, $readIdentity ? 'identity' : 'parameters'], $backend, $target->childEnvironment());
                 $process->setTimeout(90);
                 $process->run();
                 if (!$process->isSuccessful()) {
                     throw new \RuntimeException();
                 }
-                $params = json_decode($process->getOutput(), true, 32, JSON_THROW_ON_ERROR);
-                if (!is_array($params)) {
+                $result = json_decode($process->getOutput(), true, 32, JSON_THROW_ON_ERROR);
+                if (!is_array($result) || !is_array($result['params'] ?? null)
+                    || !array_key_exists('identity', $result)
+                    || ($result['identity'] !== null && !is_string($result['identity']))) {
                     throw new \RuntimeException();
                 }
             } catch (\Throwable) {
@@ -98,7 +112,11 @@ PHP;
                 // Never attach their private process output or exception.
                 throw WorkspaceDatabaseEnvironment::error('doctrine_probe_failed');
             }
-            $target->assertConnectionParameters($params);
+            $target->assertConnectionParameters($result['params']);
+            if ($readIdentity && in_array($result['params']['driver'] ?? null, ['pdo_pgsql', 'pdo_mysql'], true)) {
+                return WorkspaceSqlIdentity::decode($result['identity'] ?? '');
+            }
+            return null;
         } finally {
             @unlink($file);
         }
