@@ -1061,6 +1061,28 @@ final class ComposerTransactionRunnerTest extends TestCase
         }
     }
 
+    public function testEffectiveDatabaseConflictRefusesBeforeCheckpointOrComposer(): void
+    {
+        file_put_contents($this->backend.'/.env', "APP_ENV=dev\nDATABASE_URL=\"sqlite:///example\"\n");
+        file_put_contents($this->backend.'/.env.local', "DATABASE_URL=\"postgresql://localhost/first\"\n");
+        file_put_contents($this->backend.'/.env.dev.local', "DATABASE_URL=\"postgresql://localhost/second\"\n");
+        $runner = new ComposerTransactionRunner(commandRunner: static function (): void {
+            self::fail('Composer must not start with a mismatched checkpoint.');
+        });
+        try {
+            $runner->run($this->backend, ['update', 'existing']);
+            self::fail('Mismatch accepted.');
+        } catch (\RuntimeException $error) {
+            self::assertStringNotContainsString('postgresql://', $error->getMessage());
+            self::assertDirectoryDoesNotExist($this->backend.'/.symsvel/transactions');
+            self::assertSame('{"packages":[{"name":"existing"}]}', file_get_contents($this->backend.'/composer.lock'));
+        } finally {
+            unlink($this->backend.'/.env');
+            unlink($this->backend.'/.env.local');
+            unlink($this->backend.'/.env.dev.local');
+        }
+    }
+
     public function testRejectsScriptBypassBeforeSnapshot(): void
     {
         $runner = new ComposerTransactionRunner();

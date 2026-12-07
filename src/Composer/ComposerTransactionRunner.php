@@ -16,6 +16,7 @@ use SymSvel\Tooling\Module\SvelteBuildScopeDetector;
 use SymSvel\Tooling\Installation\InterfaceApiOrigin;
 use SymSvel\Tooling\Update\ProjectChannel;
 use SymSvel\Tooling\Update\WorkspaceDatabaseBackup;
+use SymSvel\Tooling\Update\WorkspaceDatabaseEnvironment;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
 use SymSvel\Tooling\Update\WorkspaceRecoveryRequired;
@@ -142,6 +143,13 @@ final class ComposerTransactionRunner
             throw new \RuntimeException('An initial composer.lock is required to guarantee dependency restoration.');
         }
         $databaseUrl = $this->databaseUrl($backend);
+        $databaseEnvironment = new WorkspaceDatabaseEnvironment();
+        $setupState = (new SetupState())->read(dirname($backend));
+        $databaseEnvironment->assertLegacyCheckpoint(
+            $databaseUrl,
+            $databaseEnvironment->resolve($backend),
+            in_array($setupState, [SetupState::RUNNING, SetupState::DATABASE_READY, SetupState::COMPLETED], true),
+        );
         $databaseBackup = new WorkspaceDatabaseBackup();
         $databaseCheckpoint = null;
         $migrationJournal = dirname($backend).'/.symsvel/migration-recovery.json';
