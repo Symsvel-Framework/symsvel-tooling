@@ -38,6 +38,65 @@ function command(array $args, string $cwd, array $env = []): void
     $process->mustRun(static function (string $type, string $output): void { echo $output; });
 }
 
+// Bootstrap verification is deliberately restricted to database_ready.
+// Once Setup is completed, use the normal ORM repository through the actual
+// generated Runtime in a fresh process. Never reopen Setup to check recovery.
+function verifyCompletedAdmin(string $backend, array $env): void
+{
+    $state = (new \SymSvel\Tooling\Installation\SetupState())->read(dirname($backend));
+    check($state === \SymSvel\Tooling\Installation\SetupState::COMPLETED, 'configured.setup_not_completed');
+    $source = <<<'PHP'
+<?php
+$backend = $_SERVER['argv'][1];
+require_once $backend.'/vendor/autoload_runtime.php';
+
+return static function (array $context) use ($backend): \Closure {
+    return static function () use ($context, $backend): int {
+        try {
+            if (($context['APP_ENV'] ?? null) !== 'dev'
+                || ($context['DATABASE_URL'] ?? null) !== getenv('DATABASE_URL')) {
+                return 1;
+            }
+            $kernel = new \App\Kernel($context['APP_ENV'], (bool) ($context['APP_DEBUG'] ?? false));
+            if (realpath($kernel->getProjectDir()) !== realpath($backend)) {
+                return 1;
+            }
+            try {
+                $kernel->boot();
+                $admins = $kernel->getContainer()->get('doctrine')->getRepository(\SymSvel\Module\Admins\Entity\Admin::class);
+                $admin = $admins->findOneBy(['email'=>'dev@qualification.test']);
+                if ($admins->count([]) !== 1 || $admin === null || $admin->getId() === null
+                    || $admin->getRoleCode() !== 'ROLE_DEV' || !$admin->isEnabled()
+                    || $admin->isInvitationPending() || $admin->getEmailVerifiedAt() === null
+                    || $admin->getLanguage() !== 'en'
+                    || !password_verify('Qualification-Only-2026!', $admin->getPasswordHash())) {
+                    return 2;
+                }
+            } finally {
+                $kernel->shutdown();
+            }
+            return 0;
+        } catch (\Throwable) {
+            // Fixed status only: no private ORM exception or credentials.
+            return 3;
+        }
+    };
+};
+PHP;
+    $script = tempnam(sys_get_temp_dir(), 'symsvel-configured-admin-');
+    check($script !== false, 'configured.admin_probe_create');
+    try {
+        check(file_put_contents($script, $source) === strlen($source), 'configured.admin_probe_write');
+        $process = new Process([PHP_BINARY, $script, $backend], $backend, $env, timeout: 60);
+        $process->disableOutput();
+        $process->run();
+        check($process->isSuccessful(), 'configured.completed_admin_probe_failed');
+    } finally {
+        unlink($script);
+    }
+    echo "Completed Setup: initial administrator read and password verified through real Doctrine ORM.\n";
+}
+
 $env = $target->childEnvironment();
 file_put_contents($state, '{"schema":1,"status":"running"}');
 command([PHP_BINARY, 'bin/console', 'doctrine:migrations:execute', 'DoctrineMigrations\Version20000000000000', '--up', '--no-interaction'], $backend, $env);
@@ -49,6 +108,10 @@ $admin->setInput('{"email":"dev@qualification.test","password":"Qualification-On
 $admin->mustRun();
 command([PHP_BINARY, 'bin/console', 'symsvel:admins:bootstrap:verify', '--no-interaction'], $backend, $env);
 file_put_contents($state, '{"schema":1,"status":"completed"}');
+$closedBootstrap = new Process([PHP_BINARY, 'bin/console', 'symsvel:admins:bootstrap:verify', '--no-interaction'], $backend, $env, timeout: 60);
+$closedBootstrap->disableOutput();
+check($closedBootstrap->run() === 1, 'configured.closed_setup_bootstrap_guard');
+verifyCompletedAdmin($backend, $env);
 
 // The isolated Back assembly intentionally disables Flex recipes. Execute the
 // same native Symfony auto-scripts without Flex's symfony-cmd adapter here.
@@ -119,5 +182,5 @@ check(!file_exists($backend.'/vendor/'.$package)
     && WorkspaceTransactionLock::interruptedTransaction($backend) === null,
     'configured.rollback_mismatch');
 command([PHP_BINARY, $cli, 'recovery:status'], $workspace);
-command([PHP_BINARY, 'bin/console', 'symsvel:admins:bootstrap:verify', '--no-interaction'], $backend, $env);
+verifyCompletedAdmin($backend, $env);
 echo "Configured native Back: real Composer require/remove, late post-update failure, verified rollback and CLI readiness passed.\n";
