@@ -17,6 +17,7 @@ use SymSvel\Tooling\Installation\InterfaceApiOrigin;
 use SymSvel\Tooling\Update\ProjectChannel;
 use SymSvel\Tooling\Update\WorkspaceDatabaseBackup;
 use SymSvel\Tooling\Update\WorkspaceDatabaseEnvironment;
+use SymSvel\Tooling\Update\WorkspaceDoctrineConnectionProbe;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
 use SymSvel\Tooling\Update\WorkspaceRecoveryRequired;
@@ -144,15 +145,20 @@ final class ComposerTransactionRunner
         }
         $databaseEnvironment = new WorkspaceDatabaseEnvironment();
         $setupState = (new SetupState())->read(dirname($backend));
+        $configured = in_array($setupState, [SetupState::RUNNING, SetupState::DATABASE_READY, SetupState::COMPLETED], true);
         $target = $databaseEnvironment->checkpointTarget(
             $databaseEnvironment->resolve($backend),
-            in_array($setupState, [SetupState::RUNNING, SetupState::DATABASE_READY, SetupState::COMPLETED], true),
+            $configured,
             $bootstrap || $optionalBootstrap,
             $backend,
         );
         $databaseUrl = $target?->checkpointUrl();
         $databaseFiles = $target?->databaseFiles() ?? [];
         $databaseProcessEnv = $target?->childEnvironment() ?? [];
+        $doctrineProbe = new WorkspaceDoctrineConnectionProbe();
+        if ($target !== null) {
+            $doctrineProbe->assertMatches($backend, $target, $configured);
+        }
         $databaseBackup = new WorkspaceDatabaseBackup();
         $databaseCheckpoint = null;
         $migrationJournal = dirname($backend).'/.symsvel/migration-recovery.json';
@@ -213,6 +219,9 @@ final class ComposerTransactionRunner
             }
             $removedVersions = [];
             if ($arguments[0] === 'remove') {
+                if ($target !== null) {
+                    $doctrineProbe->assertMatches($backend, $target, $configured);
+                }
                 $removedVersions = $this->removeModuleMigrations($backend, $arguments, $databaseUrl, $progress, $databaseProcessEnv);
             }
             $this->prepareDevelopmentModuleRepositories($backend, $arguments, $progress, $databaseProcessEnv);
@@ -229,11 +238,22 @@ final class ComposerTransactionRunner
                 // Pure PHP metadata writers: never boot Symfony with stale module paths.
                 (new \SymSvel\Tooling\Module\ComposerModuleBundleMapWriter())->write($backend);
                 (new \SymSvel\Tooling\Module\ComposerModuleInventoryWriter())->write($backend);
+                if ($target !== null && $doctrineProbe->required($backend, $configured)) {
+                    // The native precache path preserves the ACL anchor and
+                    // invalidates compiled containers before inspecting new
+                    // dependencies/configuration. Do not boot stale classes.
+                    $this->execute([PhpCliExecutableResolver::resolve(), 'scripts/symsvel-module-precache.php', '--cache-only'],
+                        $backend, $progress, $databaseProcessEnv);
+                    $doctrineProbe->assertMatches($backend, $target, $configured);
+                }
                 // Global updates own the final builds; the existing hook still
                 // publishes module sources and routes before migrations.
                 $this->execute(['composer', 'run-script', 'post-update-cmd'], $backend, $progress,
                     $databaseProcessEnv + ($interfaceUpdates === null ? [] : ['SYMSVEL_DEFER_BUILDS' => '1']));
 
+            }
+            if ($target !== null) {
+                $doctrineProbe->assertMatches($backend, $target, $configured);
             }
             // Ownership compilation consumes the refreshed Composer module inventory.
             // Publish it before booting the container for migrations or settings.

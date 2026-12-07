@@ -71,3 +71,7 @@ EN (lot 2b.1, draft): the runner now selects the effective network target using 
 FR (lot 2b.2a, draft) : SQLite réintégré avec DSN natif, placeholder Setup, chemin canonique existant et exclusion exacte BDD/WAL/SHM/journal des snapshots de sources. Le test réel de rollback tardif reste obligatoire et utilise une BDD WAL dans backend/var.
 
 EN (lot 2b.2a, draft): SQLite restored with native DSN, Setup placeholder, existing canonical path and exact DB/WAL/SHM/journal exclusions. The real late-failure rollback test remains mandatory and uses a WAL database in backend/var.
+
+FR (lot 2b.2b, draft) : les connexions Doctrine effectives sont comparées via le Runtime natif du projet avant checkpoint et avant les phases SQL après renouvellement des dépendances. Les projets configurés ne peuvent pas ignorer une sonde indisponible. Identité physique du serveur et clients de sauvegarde encore à qualifier.
+
+EN (lot 2b.2b, draft): effective Doctrine connection parameters are compared via the project's native Runtime before checkpoint and before SQL phases after dependency renewal. Configured projects cannot skip an unavailable probe. Physical server identity and backup clients still require qualification.

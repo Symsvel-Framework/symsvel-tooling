@@ -7,10 +7,10 @@ namespace SymSvel\Tooling\Update;
 use Doctrine\DBAL\Tools\DsnParser;
 
 /**
- * Supported network database target, with an immutable child environment.
+ * Supported database target, with an immutable child environment.
  * DBAL parses the native DSN. Only options understood by the checkpoint
- * client are accepted. Actual kernel/physical-server identity qualification
- * is a separate step; do not infer it from a syntactically valid DSN.
+ * client are accepted. The kernel probe compares connection parameters;
+ * physical-server identity is a separate qualification.
  */
 final class WorkspaceDatabaseTarget
 {

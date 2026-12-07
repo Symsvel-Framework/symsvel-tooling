@@ -6,4 +6,5 @@ return [
     'environment_refused' => 'Le checkpoint de base n’est pas qualifié pour cet environnement applicatif. Transaction refusée avant mutation.',
     'unsupported_target' => 'Les options de connexion ne peuvent pas être reproduites de manière sûre par le client de sauvegarde. Transaction refusée avant mutation.',
     'sqlite_pending' => 'La qualification du checkpoint transactionnel SQLite est incomplète. Transaction refusée avant mutation.',
+    'doctrine_probe_failed' => 'Impossible de qualifier la connexion Doctrine effective du projet. Transaction refusée ou annulée ; vérifiez la configuration privée.',
 ];

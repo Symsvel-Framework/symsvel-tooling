@@ -6,4 +6,5 @@ return [
     'environment_refused' => 'The database checkpoint is not qualified for this application environment. Transaction refused before mutation.',
     'unsupported_target' => 'Database connection options cannot be represented safely by the checkpoint client. Transaction refused before mutation.',
     'sqlite_pending' => 'SQLite transaction checkpoint qualification is incomplete. Transaction refused before mutation.',
+    'doctrine_probe_failed' => 'Unable to qualify the project’s effective Doctrine connection. Transaction refused or cancelled; check the private configuration.',
 ];
