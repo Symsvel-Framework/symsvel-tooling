@@ -17,6 +17,7 @@ use SymSvel\Tooling\Installation\InterfaceApiOrigin;
 use SymSvel\Tooling\Update\ProjectChannel;
 use SymSvel\Tooling\Update\WorkspaceDatabaseBackup;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
+use SymSvel\Tooling\Update\WorkspaceTransactionLock;
 use SymSvel\Tooling\Module\ComposerModuleMigrationCatalog;
 use SymSvel\Tooling\Module\ModuleMigrationDiff;
 use SymSvel\Tooling\Module\ModuleMigrationRegistry;
@@ -45,7 +46,7 @@ final class ComposerTransactionRunner
      * @param null|callable(string):void $progress
      * @param null|array<string, array{revision: string, incoming: array<string, string>, baseline: array<string, string>, plan: array{add: list<string>, replace: list<string>, delete: list<string>, conflicts: list<string>}, upstream: string}> $interfaceUpdates Prepared native plans; null preserves Composer-only behavior.
      */
-    public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null, ?array $interfaceUpdates = null, bool $optionalBootstrap = false): void
+    public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null, ?array $interfaceUpdates = null, bool $optionalBootstrap = false, ?WorkspaceTransactionLock $lock = null): void
     {
         if (!in_array($arguments[0] ?? '', ['require', 'update', 'remove'], true)) {
             throw new \InvalidArgumentException('Unsupported Composer operation.');
@@ -62,6 +63,13 @@ final class ComposerTransactionRunner
                 throw new \InvalidArgumentException('Composer option incompatible with transaction: '.$argument);
             }
         }
+        if ($lock === null) {
+            WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $held) use ($backend, $arguments, $progress, $bootstrap, $backUpdate, $interfaceUpdates, $optionalBootstrap): void {
+                $this->run($backend, $arguments, $progress, $bootstrap, $backUpdate, $interfaceUpdates, $optionalBootstrap, $held);
+            });
+            return;
+        }
+        $lock->assertHeldFor($backend);
         $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         if ($backUpdate !== null && ($bootstrap || $optionalBootstrap || $arguments[0] !== 'update' || $backUpdate->backend !== $backend)) {
             throw new \InvalidArgumentException('Native Back plan incompatible with transaction.');

@@ -32,6 +32,13 @@ final class ComponentUpdater
         if (basename($backend) !== 'backend' || !is_file($backend.'/composer.json')) {
             throw new \RuntimeException('Invalid backend layout.');
         }
+        WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $lock) use ($backend, $component, $progress): void {
+            $this->updateLocked($backend, $component, $progress);
+        });
+    }
+
+    private function updateLocked(string $backend, string $component, ?callable $progress): void
+    {
         $directory = dirname($backend).'/'.$component;
         if (is_link($directory) || !is_dir($directory)) {
             throw new \RuntimeException('Component missing or symlinked: '.$component);

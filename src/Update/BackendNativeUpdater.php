@@ -54,6 +54,13 @@ final class BackendNativeUpdater
     private function run(string $backend, ?callable $progress, bool $workspace): void
     {
         $backend = $this->backend($backend);
+        WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $lock) use ($backend, $progress, $workspace): void {
+            $this->runLocked($backend, $progress, $workspace, $lock);
+        });
+    }
+
+    private function runLocked(string $backend, ?callable $progress, bool $workspace, WorkspaceTransactionLock $lock): void
+    {
         if ($workspace) {
             $dotenv = new \Symfony\Component\Dotenv\Dotenv();
             $values = [];
@@ -76,7 +83,7 @@ final class BackendNativeUpdater
             $back = $this->prepare($backend, $temporary.'/upstream-back');
             if (!$workspace) {
                 if ($back !== null) {
-                    $this->transactions->run($backend, ['update', '--minimal-changes', '--no-interaction'], $progress, backUpdate: $back);
+                    $this->transactions->run($backend, ['update', '--minimal-changes', '--no-interaction'], $progress, backUpdate: $back, lock: $lock);
                 } elseif ($progress !== null) {
                     $progress('Back is already up to date.'.PHP_EOL);
                 }
@@ -88,7 +95,7 @@ final class BackendNativeUpdater
             $interfaces = (new WorkspaceNativePreparation(new ComponentNativePreparation($this->source)))
                 ->prepare($backend, $temporary);
             $this->transactions->run($backend, ['update', '--no-interaction'], $progress,
-                backUpdate: $back, interfaceUpdates: $interfaces);
+                backUpdate: $back, interfaceUpdates: $interfaces, lock: $lock);
         } finally {
             NativeTreeRemoval::remove($temporary);
         }

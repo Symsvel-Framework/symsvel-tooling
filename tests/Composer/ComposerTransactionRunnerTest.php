@@ -45,6 +45,7 @@ final class ComposerTransactionRunnerTest extends TestCase
         }
         @rmdir($this->backend);
         @unlink(dirname($this->backend).'/.symsvel/setup.json');
+        @unlink(dirname($this->backend).'/.symsvel/development-transaction.lock');
         @rmdir(dirname($this->backend).'/.symsvel');
         @rmdir(dirname($this->backend));
     }

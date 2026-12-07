@@ -41,3 +41,9 @@ EN: the production-only CLI operation requires completed Setup and explicit main
 FR : les diagnostics SQL et clients restent dans le fichier privé `workspace/.symsvel/production-deployment-error.log` (0600), pas dans les logs Actions. Ce fichier est nettoyé après une livraison réussie. Ne pas publier son contenu sans retirer les données sensibles.
 
 EN: SQL and client diagnostics are kept in the private workspace log `production-deployment-error.log` (0600), never emitted to Actions logs. Successful delivery removes the log. Redact sensitive details before sharing it.
+
+## Exclusion transactionnelle de développement / Development transaction exclusion (draft)
+
+FR : les opérations Composer transactionnelles et les mises à jour natives Back/globales ou d'une interface existante partagent un verrou exclusif non bloquant dans `workspace/.symsvel/development-transaction.lock`. Il est permanent, hors snapshots et distinct des verrous de maintenance HTTP et du registre de nettoyage. Un marqueur non vide laissé après interruption bloque toute nouvelle opération couverte ; conserver le fichier et les checkpoints, ne pas forcer sa suppression. La procédure de reprise et le raccordement des installations d'interfaces absentes restent à qualifier avant publication. Les commandes Composer natives et les écritures externes ne sont pas interceptées.
+
+EN: transactional Composer and native Back/global/existing-interface updates share a nonblocking exclusive lock in `workspace/.symsvel/development-transaction.lock`. It is permanent, outside snapshots and independent from HTTP maintenance and cleanup locking. A nonempty marker left after interruption blocks covered operations; retain the file and checkpoints and do not forcibly delete it. Recovery and missing-interface installation integration remain to be qualified before release. Native Composer and external writes are not intercepted.
