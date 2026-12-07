@@ -126,6 +126,9 @@ jobs:
           php tests/Fixtures/benchmark-workspace-transaction.php commit
           php tests/Fixtures/benchmark-workspace-transaction.php rollback
 
+      - name: Qualify transaction interruption with a surviving descendant
+        run: php tests/Fixtures/qualify-transaction-descendant.php
+
       - name: Interrupt a native SQLite restore after a target write
         run: php tests/Fixtures/qualify-sqlite-restore-crash.php
 
@@ -448,3 +451,4 @@ jobs:
           php "$target/scripts/symsvel-module-precache.php"
           php "$root/.qualified-recovery-back/tests/Fixtures/Deployment/activate-maintenance-assembly.php" "$target"
           php "$root/tests/Fixtures/qualify-assembled-doctrine.php" "$target"
+          php "$root/tests/Fixtures/qualify-configured-transaction.php" "$target" "$root/.qualified-recovery-cli/bin/symsvel"

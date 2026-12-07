@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'database_client_unavailable' => 'Le client BDD requis %client% est absent ou inutilisable. Transaction refusée avant le checkpoint.',
+    'component_roots_changed' => 'Les racines des composants diffèrent de leur état initial. Récupération non certifiable ; conservez le checkpoint.',
     'external_process' => 'processus externe',
     'unknown_exit' => 'inconnu',
     'process_failed' => 'Échec de la commande (code de sortie %code%) : %operation%. Consultez la sortie du sous-processus si disponible.',

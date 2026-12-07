@@ -1084,6 +1084,28 @@ final class ComposerTransactionRunnerTest extends TestCase
         }
     }
 
+    public function testNewRuntimeOnlyComponentCannotBeReportedAsRestored(): void
+    {
+        $workspace = dirname($this->backend);
+        $app = $workspace.'/app';
+        $runner = new ComposerTransactionRunner(commandRunner: static function () use ($app): void {
+            mkdir($app.'/build', 0700, true);
+            file_put_contents($app.'/build/index.html', 'unowned generated file');
+            throw new \RuntimeException('late fixture failure');
+        });
+        try {
+            $runner->run($this->backend, ['update', 'existing']);
+            self::fail('Unexpected component root was certified as restored.');
+        } catch (\SymSvel\Tooling\Update\WorkspaceRecoveryRequired $error) {
+            self::assertStringContainsString('Component roots differ', $error->getMessage());
+            self::assertNotNull(\SymSvel\Tooling\Update\WorkspaceTransactionLock::interruptedTransaction($this->backend));
+            self::assertSame('unowned generated file', file_get_contents($app.'/build/index.html'));
+            self::assertCount(1, glob($this->backend.'/.symsvel/transactions/*'));
+        } finally {
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($app);
+        }
+    }
+
     public function testRejectsScriptBypassBeforeSnapshot(): void
     {
         $runner = new ComposerTransactionRunner();

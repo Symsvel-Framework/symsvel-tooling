@@ -19,6 +19,7 @@ use SymSvel\Tooling\Update\WorkspaceDatabaseBackup;
 use SymSvel\Tooling\Update\WorkspaceDatabaseEnvironment;
 use SymSvel\Tooling\Update\WorkspaceDoctrineConnectionProbe;
 use SymSvel\Tooling\Update\WorkspaceSqlIdentity;
+use SymSvel\Tooling\Update\WorkspaceSqlClientRouting;
 use SymSvel\Tooling\Update\WorkspaceDatabaseRecoveryJournal;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
@@ -157,6 +158,9 @@ final class ComposerTransactionRunner
             $bootstrap || $optionalBootstrap,
             $backend,
         );
+        if ($target !== null) {
+            WorkspaceSqlClientRouting::assertClientsAvailable($target->recoveryTarget()['driver']);
+        }
         $databaseUrl = $target?->checkpointUrl();
         $databaseFiles = $target?->databaseFiles() ?? [];
         $databaseProcessEnv = $target?->childEnvironment() ?? [];
@@ -178,6 +182,7 @@ final class ComposerTransactionRunner
         $migrationJournalExisted = file_exists($migrationJournal) || is_link($migrationJournal);
         $detector = new SvelteBuildScopeDetector();
         $initialInventory = $interfaceUpdates === null ? [] : $detector->readInventory($backend);
+        $initialComponents = $this->componentRoots($backend);
         $initialFiles = $this->workspaceFiles($backend, $databaseFiles);
         $transaction = $this->snapshots->begin($backend);
         $workspaceSnapshot = new WorkspaceFileSnapshot($backend, $transaction, databaseFiles: $databaseFiles);
@@ -344,6 +349,11 @@ final class ComposerTransactionRunner
                 $changedFiles = array_unique(array_merge($changedFiles, array_keys(array_diff_key($initialFiles, $restoredFiles))));
                 if ($changedFiles !== []) {
                     throw new \RuntimeException(WorkspaceDiagnostic::message('files_changed', ['%files%'=>implode(', ', array_slice($changedFiles, 0, 10))]));
+                }
+                if ($this->componentRoots($backend) !== $initialComponents) {
+                    // The native lifecycle owner may remove a component it
+                    // created. An arbitrary Composer script has no such proof.
+                    throw WorkspaceDiagnostic::error('component_roots_changed');
                 }
             } catch (\Throwable $verification) {
                 $recoveryErrors[] = WorkspaceDiagnostic::message('verification', ['%detail%'=>WorkspaceDiagnostic::detail($verification->getMessage())]);
@@ -682,6 +692,18 @@ final class ComposerTransactionRunner
             && $registry->read(dirname($backend)) === []
             && !is_file($backend.'/.env.local')
             && !is_link($backend.'/.env.local');
+    }
+
+    /** @return array<string,string> Presence of roots, even if they contain no source files. */
+    private function componentRoots(string $backend): array
+    {
+        $roots = [];
+        foreach (['bo', 'app', 'front'] as $component) {
+            $path = dirname($backend).'/'.$component;
+            clearstatcache(true, $path);
+            $roots[$component] = is_link($path) ? 'link' : (is_dir($path) ? 'directory' : (file_exists($path) ? 'file' : 'absent'));
+        }
+        return $roots;
     }
 
     /**

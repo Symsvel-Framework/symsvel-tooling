@@ -1,4 +1,28 @@
-# Transactions Composer SymSvel (expérimental)
+# Transactions Composer SymSvel
+
+## Contrat courant / Current contract (draft, 2026-12-07)
+
+FR : le verrou coopératif permanent `workspace/.symsvel/development-transaction.lock` protège les opérations natives de développement Composer, Back global et interfaces, y compris l'installation d'interface. Il ne couvre ni Composer natif direct, ni Setup, ni écritures externes ni livraison production. Un marqueur interrompu bloque une nouvelle mutation ; ne jamais supprimer ou vider le fichier. Un Setup configuré exige une cible explicitement résolue via Dotenv, qualifiée avec le Runtime/Doctrine, et les clients de capture/restauration disponibles. Le bootstrap sans BDD explicite ne crée pas de checkpoint SQL. Les quatre moteurs sont pris en charge avec contrôles d'identité/intégrité adaptés ; quiescence réelle nécessaire, pas d'atomicité globale. Les interfaces nouvellement apparues hors de leur propriétaire natif ne sont pas supprimées automatiquement. En cas d'incertitude, conserver le checkpoint et le journal `database-recovery.json`.
+
+EN: the permanent cooperative guard protects native development Composer, global Back and interface operations including interface installation. It does not guard direct native Composer, Setup, external writers or production delivery. An interrupted marker blocks new mutations; never remove or truncate it. Configured Setup requires an explicit Dotenv target qualified against Runtime/Doctrine and available capture/restore clients. Pending bootstrap without explicit database has no SQL checkpoint. Four engines have engine-specific identity/integrity checks; actual quiescence is required and there is no global atomicity. Unexpected interface roots are not automatically deleted without proven ownership. Preserve checkpoints and the database recovery journal on uncertainty.
+
+### Récupération opérateur / Operator recovery
+
+Depuis la racine du workspace ou backend / From workspace root or backend:
+
+```bash
+symsvel recovery:status
+````
+
+FR : arrêter tous les écrivains et descendants (PHP, Composer, npm, Git, workers, cron, accès BDD), inspecter l'identifiant et les preuves, sauvegarder indépendamment l'état actuel et restaurer/contrôler sources, manifests, vendor, artefacts, reçus et BDD si nécessaire. Résoudre tout journal de migration ou maintenance. Ne jamais rejouer automatiquement un dump incertain. Seulement après vérification réelle, acquitter l'identifiant affiché, avec `--verified-database` si une preuve SQL existe. Cette commande ne restaure rien, ne certifie pas l'état et conserve les preuves.
+
+EN: stop all writers and descendants, inspect the exact ID and evidence, independently preserve current state and manually recover/verify sources, manifests, vendor, artifacts, receipts and database as needed. Resolve migration/maintenance journals. Never automatically replay an uncertain dump. Only after actual verification acknowledge the displayed ID, adding `--verified-database` when SQL evidence exists. This command restores nothing, certifies nothing and preserves evidence.
+
+```bash
+symsvel recovery:finalize --transaction=ID --writers-stopped --verified-workspace --verified-database
+```
+
+FR : les descriptions datées qui suivent sont historiques. Pas de publication avant CI et CT utilisateur. EN: dated descriptions below are historical. No release before CI and user CT.
 
 Le lanceur transactionnel est **optionnel** : les commandes natives `composer require`, `composer update` et `composer remove` ne sont **pas interceptées**. Le script est publié dans `backend/scripts/` lors de l'installation des hooks Composer par le Tooling, notamment via le parcours `symsvel:update`. La CLI peut également utiliser le lanceur pour ses opérations transactionnelles.
 
@@ -24,13 +48,13 @@ La commande Composer est exécutée avec les plugins Flex et les scripts Compose
 
 Si Composer échoue, le lanceur tente de restaurer les manifests, `vendor/`, les sources et les artefacts des interfaces. Il compare ensuite les empreintes des fichiers sources à leur état initial. Si une restauration ou une vérification échoue, la commande signale une **récupération incomplète** et conserve le checkpoint. Elle ne prétend pas avoir restauré ce qu'elle n'a pas pu vérifier.
 
-**Limites importantes :** le lanceur Composer peut créer un checkpoint global de la base lorsque `DATABASE_URL` est explicitement disponible ; cette sauvegarde prend en charge PostgreSQL, MySQL, MariaDB et SQLite. En l'absence de configuration BDD, aucune restauration globale de la base ne peut être garantie. Il ne restaure pas les références Git et ne compense pas les effets sur des services externes. Il ne remplace donc pas le mécanisme global de `symsvel:update`. En particulier, un script tiers ou une action manuelle hors de son périmètre ne bénéficie pas d'une transaction complète.
+**Limites importantes :** le lanceur Composer peut créer un checkpoint global de la base lorsque `DATABASE_URL` est explicitement disponible ; cette sauvegarde prend en charge PostgreSQL, MySQL, MariaDB et SQLite. En l'absence de configuration BDD, aucune restauration globale de la base ne peut être garantie. Il ne restaure pas les références Git et ne compense pas les effets sur des services externes. Le parcours global natif `symsvel:update` réutilise le runner avec ses plans Back/interfaces ; il ne se résume pas à un update Composer sélectif. En particulier, un script tiers ou une action manuelle hors de son périmètre ne bénéficie pas d'une transaction complète.
 
 Après succès, le lanceur inscrit son checkpoint dans `backend/.symsvel/cleanup-pending.json` **avant** de lancer son nettoyage. Comme pour `symsvel:update`, une suppression interrompue est reprise par `php bin/console symsvel:cleanup` (éventuellement via cron). Si l'enregistrement échoue, l'opération Composer reste réussie, le checkpoint est conservé et un avertissement est émis via le suivi de progression. Les checkpoints d'une récupération incomplète ne sont jamais inscrits au registre.
 
 ## Mise à jour globale du workspace
 
-`php bin/console symsvel:update` (en environnement Symfony `dev`) utilise un mécanisme distinct : checkpoints Composer, sources natives, dépendances, builds et **base de données**. Le parcours actif des composants ne fusionne plus les dépôts Git du projet. PostgreSQL, MySQL, MariaDB et SQLite sont pris en charge ; une `DATABASE_URL` valide est obligatoire. Les échecs de restauration sont signalés et leurs checkpoints conservés.
+`php bin/console symsvel:update` (en environnement Symfony `dev`) utilise `BackendNativeUpdater` et le runner commun : plans natifs, checkpoints Composer, sources, dépendances, builds et **base de données**. Le parcours actif des composants ne fusionne plus les dépôts Git du projet. PostgreSQL, MySQL, MariaDB et SQLite sont pris en charge ; une `DATABASE_URL` valide est obligatoire. Les échecs de restauration sont signalés et leurs checkpoints conservés.
 
 Après une **mise à jour globale réussie**, les checkpoints sont inscrits dans `backend/.symsvel/cleanup-pending.json`. Le nettoyage peut être repris par :
 

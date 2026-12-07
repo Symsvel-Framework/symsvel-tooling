@@ -18,6 +18,34 @@ final class WorkspaceSqlClientRouting
         'PGTARGETSESSIONATTRS', 'PGLOADBALANCEHOSTS',
     ];
 
+    /** Verify capture AND restore executables before a development checkpoint. */
+    public static function assertClientsAvailable(string $driver): void
+    {
+        $clients = match ($driver) {
+            'pdo_sqlite' => ['sqlite3'],
+            'pdo_pgsql' => ['psql', 'pg_dump', 'pg_restore'],
+            'pdo_mysql' => ['mysql', 'mysqldump'],
+            default => throw WorkspaceDatabaseEnvironment::error('unsupported_target'),
+        };
+        foreach ($clients as $client) {
+            try {
+                $mysql = in_array($client, ['mysql', 'mysqldump'], true);
+                $args = $mysql ? [...self::mysqlClientOptions($client), '--version'] : [$client === 'sqlite3' ? '-version' : '--version'];
+                $env = $mysql ? self::mysqlEnvironment('') : ($driver === 'pdo_pgsql' ? self::postgresEnvironment('') : []);
+                $process = new Process([$client, ...$args], null, $env);
+                $process->setTimeout(15);
+                $process->disableOutput();
+                $process->run();
+                if (!$process->isSuccessful()) {
+                    throw new \RuntimeException();
+                }
+            } catch (\Throwable) {
+                // Client names are fixed above; never include PATH, output or DSN.
+                throw WorkspaceDiagnostic::error('database_client_unavailable', ['%client%'=>$client]);
+            }
+        }
+    }
+
     public static function assertPostgresEnvironment(): void
     {
         foreach (self::POSTGRES_ROUTING as $name) {

@@ -1,16 +1,20 @@
 # Transactions, checkpoints et restauration
 
+> **Contrat courant du chantier draft (7 décembre 2026).** Les descriptions datées ci-dessous constituent l'historique, non des limitations cumulatives. Voir le [bilan de qualification](transaction-hardening-review.md) et le [contrat opérationnel Composer](../composer-transactions.md). La CI et les CT locaux restent requis avant publication.
+>
+> **Current draft contract (December 7, 2026).** Dated descriptions below are historical, not cumulative limitations. See the qualification review and operational Composer contract. CI and local CT remain required before release.
+
 Le Tooling encadre des opérations locales avec préconditions, checkpoints, tentatives de restauration indépendantes et vérifications. Composer, fichiers, npm et base de données **ne forment pas une transaction atomique unique**.
 
 ## Distinguer les parcours
 
 - `symsvel require/update/remove <package>` : lanceur Composer transactionnel de Tooling, non appliqué aux commandes Composer natives.
 - `symsvel update bo|app|front` : installation ou mise à jour native du composant, avec manifeste de provenance, analyse des conflits et checkpoints.
-- `php bin/console symsvel:update` : `WorkspaceUpdater`, parcours global distinct. Ne pas le présenter comme synonyme de `symsvel update bo` ou d'une mise à jour Composer sélective.
+- `php bin/console symsvel:update` : parcours global natif de développement via `BackendNativeUpdater` et le runner Composer commun, distinct de la mise à jour d'une seule interface. `WorkspaceUpdater` est historique.
 
 ## Garanties et limites
 
-Le lanceur Composer exige un `composer.lock` initial, conserve les manifests et les sources, `vendor/` et les artefacts pertinents des interfaces. Flex et scripts Composer sont exécutés ; les options qui les désactivent sont refusées. Une sauvegarde globale BDD est possible avec `DATABASE_URL` exploitable et un moteur pris en charge (PostgreSQL ou SQLite). Sans sauvegarde BDD effective, **ne pas promettre** de restauration de la base.
+Le lanceur Composer exige un `composer.lock` initial, conserve les manifests et les sources, `vendor/` et les artefacts pertinents des interfaces. Flex et scripts Composer sont exécutés ; les options qui les désactivent sont refusées. Pour un Setup configuré, la sauvegarde globale BDD qualifiée est obligatoire : PostgreSQL, MySQL, MariaDB ou SQLite. Dotenv, Doctrine et les clients SQL doivent identifier la même cible, sinon refus. Le bootstrap pending sans BDD explicite est distinct ; il ne promet pas de restauration SQL.
 
 La mise à jour native des interfaces compare trois états : référence native installée, source amont et fichiers locaux. Elle refuse les collisions et n'impose ni propreté Git ni fusion Git des dépôts du projet. Voir [le contrat technique](../component-updates-v1.md).
 
@@ -26,7 +30,7 @@ Voir [le lanceur Composer](../composer-transactions.md) et [le diagnostic](incid
 
 ## Technical diagnostics (ADR 0012)
 
-Global database checkpoint, source and runtime snapshot, and deferred cleanup registry errors are reported in English. Backup validation, rollback order, redaction of database credentials and the prohibition on cleaning up incomplete recovery checkpoints remain unchanged.
+Development transaction entry points, database target/identity/integrity errors, recovery and rollback summaries use stable identities and FR/EN with English fallback. Historical low-level source/runtime snapshot, deferred cleanup and third-party diagnostics may still contain their original messages; streamed external output is not universally sanitized. Backup validation, rollback order and preservation of incomplete checkpoints remain mandatory.
 
 Module-specific SQL backup, removal and recovery transaction errors are in English. Backup validation, recovery journal retention, restoration and receipt verification remain unchanged.
 

@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'database_client_unavailable' => 'Required database client %client% is missing or unusable. Transaction refused before checkpoint.',
+    'component_roots_changed' => 'Component roots differ from their initial state. Recovery cannot be certified; preserve the checkpoint.',
     'external_process' => 'external process',
     'unknown_exit' => 'unknown',
     'process_failed' => 'Command failed (exit code %code%): %operation%. See subprocess output if available.',
