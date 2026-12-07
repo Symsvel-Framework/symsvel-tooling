@@ -59,16 +59,28 @@ final class WorkspaceTransactionLock
         return self::withFile($backend, false, static fn (self $lock): ?string => $lock->marker());
     }
 
+    /** @return array{id:string,evidence:list<array{directory:string,state:string,archive:string}>}|null */
+    public static function recoveryStatus(string $backend): ?array
+    {
+        return self::withFile($backend, false, static function (self $lock): ?array {
+            $id = $lock->marker();
+            if ($id === null) {
+                return null;
+            }
+            return ['id'=>$id, 'evidence'=>WorkspaceRecoveryEvidence::inspect($lock->backend, $id)];
+        });
+    }
+
     /**
      * Acknowledge only an exact interrupted transaction after manual recovery.
      * This is not a restore procedure and never removes checkpoint evidence.
      */
-    public static function acknowledge(string $backend, string $transaction, bool $writersStopped, bool $verifiedWorkspace): void
+    public static function acknowledge(string $backend, string $transaction, bool $writersStopped, bool $verifiedWorkspace, bool $verifiedDatabase = false): void
     {
         if (!$writersStopped || !$verifiedWorkspace || !preg_match('/^[a-f0-9]{32}$/D', $transaction)) {
             throw self::error('verification_required');
         }
-        $acknowledged = self::withFile($backend, false, static function (self $lock) use ($transaction): bool {
+        $acknowledged = self::withFile($backend, false, static function (self $lock) use ($transaction, $verifiedDatabase): bool {
             if ($lock->marker() !== $transaction) {
                 throw self::error('identity_mismatch');
             }
@@ -79,6 +91,11 @@ final class WorkspaceTransactionLock
                 if (is_link($path) || file_exists($path)) {
                     throw self::error('pending_recovery');
                 }
+            }
+            // The operator may have recovered from a different trusted backup.
+            // Neither the presence nor hash of the old dump proves recovery.
+            if (WorkspaceRecoveryEvidence::inspect($lock->backend, $transaction, false) !== [] && !$verifiedDatabase) {
+                throw self::error('database_verification_required');
             }
             $lock->clearMarker();
             return true;

@@ -18,11 +18,26 @@ final class WorkspaceTransactionRecoveryCli
                     $error($message('recovery_status_usage'));
                     return 2;
                 }
-                $id = WorkspaceTransactionLock::interruptedTransaction($backend);
-                $output($id === null ? $message('recovery_idle') : $message('recovery_status', ['%id%' => $id]));
-                return $id === null ? 0 : 1;
+                $status = WorkspaceTransactionLock::recoveryStatus($backend);
+                if ($status === null) {
+                    $output($message('recovery_idle'));
+                    return 0;
+                }
+                $output($message('recovery_status', ['%id%' => $status['id']]));
+                foreach ($status['evidence'] as $entry) {
+                    $output($message('recovery_database_evidence', [
+                        '%directory%' => $entry['directory'],
+                        '%state%' => $message('state_'.$entry['state']),
+                        '%archive%' => $message($entry['archive']),
+                    ]));
+                }
+                if ($status['evidence'] !== []) {
+                    $output($message('database_verification_required'));
+                }
+                return 1;
             }
-            if ($operation !== 'recovery:finalize' || count($arguments) !== 3
+            $verifiedDatabase = in_array('--verified-database', $arguments, true);
+            if ($operation !== 'recovery:finalize' || count($arguments) !== ($verifiedDatabase ? 4 : 3)
                 || !in_array('--writers-stopped', $arguments, true) || !in_array('--verified-workspace', $arguments, true)) {
                 $error($message('recovery_finalize_usage'));
                 return 2;
@@ -32,7 +47,7 @@ final class WorkspaceTransactionRecoveryCli
                 $error($message('recovery_finalize_usage'));
                 return 2;
             }
-            WorkspaceTransactionLock::acknowledge($backend, substr($ids[0], strlen('--transaction=')), true, true);
+            WorkspaceTransactionLock::acknowledge($backend, substr($ids[0], strlen('--transaction=')), true, true, $verifiedDatabase);
             $output($message('recovery_finalized'));
             return 0;
         } catch (WorkspaceTransactionLockException $failure) {

@@ -159,6 +159,59 @@ final class WorkspaceTransactionLockTest extends TestCase
         self::assertSame(1, $cli->run($this->backend, 'recovery:finalize', ['--transaction='.$id, '--writers-stopped', '--verified-workspace'], $emit, $emit));
     }
 
+    public function testRecoveryStatusReportsDatabaseEvidenceAndRequiresIndependentConfirmation(): void
+    {
+        $child = $this->child($this->backend, 'interrupt');
+        self::assertSame(0, $child->run(), $child->getErrorOutput());
+        $id = WorkspaceTransactionLock::interruptedTransaction($this->backend);
+        $directory = $this->backend.'/.symsvel/transactions/'.str_repeat('c', 32);
+        mkdir($directory, 0700, true);
+        $journal = new \SymSvel\Tooling\Update\WorkspaceDatabaseRecoveryJournal($directory, $id, ['driver'=>'pdo_sqlite','path'=>'/fixture.sqlite']);
+        $archive = $directory.'/.database-test';
+        file_put_contents($archive, 'fixture dump');
+        $checkpoint = ['driver'=>'sqlite','path'=>$archive];
+        $journal->captured($checkpoint);
+        $journal->beforeRestore($checkpoint);
+        $status = WorkspaceTransactionLock::recoveryStatus($this->backend);
+        self::assertSame($id, $status['id']);
+        self::assertSame([['directory'=>str_repeat('c', 32),'state'=>'restoring','archive'=>'archive_verified']], $status['evidence']);
+        $messages = [];
+        $emit = static function (string $message) use (&$messages): void { $messages[] = $message; };
+        $cli = new WorkspaceTransactionRecoveryCli();
+        self::assertSame(1, $cli->run($this->backend, 'recovery:status', [], $emit, $emit));
+        self::assertStringContainsString(str_repeat('c', 32), implode("\n", $messages));
+        self::assertStringContainsString('--verified-database', implode("\n", $messages));
+        $arguments = ['--transaction='.$id, '--writers-stopped', '--verified-workspace'];
+        self::assertSame(1, $cli->run($this->backend, 'recovery:finalize', $arguments, $emit, $emit));
+        self::assertSame($id, WorkspaceTransactionLock::interruptedTransaction($this->backend));
+        file_put_contents($archive, 'altered');
+        self::assertSame('archive_unavailable', WorkspaceTransactionLock::recoveryStatus($this->backend)['evidence'][0]['archive']);
+        // An operator may have manually restored an independent backup.
+        $evidence = file_get_contents($directory.'/database-recovery.json');
+        self::assertSame(0, $cli->run($this->backend, 'recovery:finalize', [...$arguments, '--verified-database'], $emit, $emit));
+        self::assertSame($evidence, file_get_contents($directory.'/database-recovery.json'));
+        self::assertSame('altered', file_get_contents($archive));
+        self::assertNull(WorkspaceTransactionLock::recoveryStatus($this->backend));
+    }
+
+    public function testMalformedDatabaseEvidencePreventsAcknowledgement(): void
+    {
+        $child = $this->child($this->backend, 'interrupt');
+        self::assertSame(0, $child->run(), $child->getErrorOutput());
+        $id = WorkspaceTransactionLock::interruptedTransaction($this->backend);
+        $directory = $this->backend.'/.symsvel/transactions/'.str_repeat('d', 32);
+        mkdir($directory, 0700, true);
+        file_put_contents($directory.'/database-recovery.json', '{');
+        try {
+            WorkspaceTransactionLock::acknowledge($this->backend, $id, true, true, true);
+            self::fail('Malformed recovery evidence ignored.');
+        } catch (WorkspaceTransactionLockException $error) {
+            self::assertSame('invalid_recovery_evidence', $error->reason);
+        }
+        self::assertSame($id, WorkspaceTransactionLock::interruptedTransaction($this->backend));
+        self::assertSame('{', file_get_contents($directory.'/database-recovery.json'));
+    }
+
     public function testAcknowledgementCannotClearActiveGuard(): void
     {
         WorkspaceTransactionLock::run($this->backend, function (): void {
