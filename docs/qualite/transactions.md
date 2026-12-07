@@ -75,3 +75,7 @@ EN (lot 2b.2a, draft): SQLite restored with native DSN, Setup placeholder, exist
 FR (lot 2b.2b, draft) : les connexions Doctrine effectives sont comparées via le Runtime natif du projet avant checkpoint et avant les phases SQL après renouvellement des dépendances. Les projets configurés ne peuvent pas ignorer une sonde indisponible. Identité physique du serveur et clients de sauvegarde encore à qualifier.
 
 EN (lot 2b.2b, draft): effective Doctrine connection parameters are compared via the project's native Runtime before checkpoint and before SQL phases after dependency renewal. Configured projects cannot skip an unavailable probe. Physical server identity and backup clients still require qualification.
+
+FR (lot 2c.1, draft) : les checkpoints de développement utilisent des clients à routage explicite ; les overrides libpq non qualifiés sont refusés, les fichiers de configuration MySQL/MariaDB ne pilotent plus les opérations, le transport TCP/socket est explicite. Production inchangée. Identité physique SQL et qualification Back assemblé restent à valider.
+
+EN (lot 2c.1, draft): development checkpoints use explicit native client routing; unqualified libpq overrides are refused, MySQL/MariaDB option files no longer control operations, and TCP/socket transport is explicit. Production unchanged. Physical SQL identity and assembled Back qualification remain pending.

@@ -7,4 +7,5 @@ return [
     'unsupported_target' => 'Les options de connexion ne peuvent pas être reproduites de manière sûre par le client de sauvegarde. Transaction refusée avant mutation.',
     'sqlite_pending' => 'La qualification du checkpoint transactionnel SQLite est incomplète. Transaction refusée avant mutation.',
     'doctrine_probe_failed' => 'Impossible de qualifier la connexion Doctrine effective du projet. Transaction refusée ou annulée ; vérifiez la configuration privée.',
+    'client_routing_unsupported' => 'La configuration de connexion du client BDD natif ne peut pas être qualifiée de manière sûre. Vérifiez son environnement et ses options privés.',
 ];

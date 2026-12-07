@@ -13,6 +13,8 @@ use Symfony\Component\Process\Process;
  */
 final class WorkspaceDatabaseBackup
 {
+    public function __construct(private readonly bool $strictDevelopmentRouting = false) {}
+
     /** @return array{driver: string, path: string} */
     public function capture(string $backend, string $databaseUrl): array
     {
@@ -37,7 +39,8 @@ final class WorkspaceDatabaseBackup
                 [$connection, $env, $database] = $this->mysqlConnection($parts);
                 $this->assertRestorableMysqlDatabase($database);
                 $this->run([
-                    'mysqldump', '--single-transaction', '--routines', '--events',
+                    'mysqldump', ...($this->strictDevelopmentRouting ? WorkspaceSqlClientRouting::mysqlClientOptions('mysqldump') : []),
+                    '--single-transaction', '--routines', '--events',
                     '--triggers', '--hex-blob', '--no-tablespaces',
                     '--add-drop-database', '--databases', $database,
                     '--result-file='.$path, ...$connection,
@@ -118,7 +121,7 @@ final class WorkspaceDatabaseBackup
                 || !str_contains($dump, 'USE `'.$database.'`')) {
                 throw new \RuntimeException('Invalid MySQL/MariaDB archive or different target database.');
             }
-            $this->runWithInput(['mysql', ...$connection], $env, $checkpoint['path']);
+            $this->runWithInput(['mysql', ...($this->strictDevelopmentRouting ? WorkspaceSqlClientRouting::mysqlClientOptions('mysql') : []), ...$connection], $env, $checkpoint['path']);
         } else {
             throw new \DomainException('Global restoration not supported for '.$driver.'.');
         }
@@ -178,7 +181,7 @@ final class WorkspaceDatabaseBackup
 
     /**
      * @param array<string, mixed> $parts
-     * @return array{list<string>, array<string, string>}
+     * @return array{list<string>, array<string, string|false>}
      */
     private function postgresConnection(array $parts): array
     {
@@ -194,12 +197,15 @@ final class WorkspaceDatabaseBackup
         }
         $arguments[] = '--dbname='.$database;
         $env = isset($parts['pass']) ? ['PGPASSWORD' => rawurldecode((string) $parts['pass'])] : [];
+        if ($this->strictDevelopmentRouting) {
+            $env = WorkspaceSqlClientRouting::postgresEnvironment(rawurldecode((string) ($parts['pass'] ?? '')));
+        }
         return [$arguments, $env];
     }
 
     /**
      * @param array<string, mixed> $parts
-     * @return array{list<string>, array<string, string>, string}
+     * @return array{list<string>, array<string, string|false>, string}
      */
     private function mysqlConnection(array $parts): array
     {
@@ -214,6 +220,10 @@ final class WorkspaceDatabaseBackup
             throw new \InvalidArgumentException('Invalid MySQL/MariaDB database name.');
         }
         $env = isset($parts['pass']) ? ['MYSQL_PWD' => rawurldecode((string) $parts['pass'])] : [];
+        if ($this->strictDevelopmentRouting) {
+            $arguments = [...WorkspaceSqlClientRouting::mysqlTransport(rawurldecode((string) ($parts['host'] ?? ''))), ...$arguments];
+            $env = WorkspaceSqlClientRouting::mysqlEnvironment(rawurldecode((string) ($parts['pass'] ?? '')));
+        }
 
         return [$arguments, $env, $database];
     }
@@ -226,7 +236,7 @@ final class WorkspaceDatabaseBackup
     }
 
     /** @param list<string> $command
-     *  @param array<string, string> $env
+     *  @param array<string, string|false> $env
      */
     private function runWithInput(array $command, array $env, string $path): void
     {
@@ -253,7 +263,7 @@ final class WorkspaceDatabaseBackup
     }
 
     /** @param list<string> $command
-     *  @param array<string, string> $env
+     *  @param array<string, string|false> $env
      */
     private function run(array $command, array $env = []): void
     {

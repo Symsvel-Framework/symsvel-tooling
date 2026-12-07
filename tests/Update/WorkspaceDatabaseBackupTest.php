@@ -78,7 +78,7 @@ final class WorkspaceDatabaseBackupTest extends TestCase
             };
             $root = sys_get_temp_dir().'/symsvel-'.$driver.'-rollback-'.bin2hex(random_bytes(8));
             mkdir($root);
-            $backup = new WorkspaceDatabaseBackup();
+            $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
             $checkpoint = null;
             try {
                 $sql('DROP TABLE IF EXISTS symsvel_new_table; DROP TABLE IF EXISTS symsvel_initial_table; CREATE TABLE symsvel_initial_table (id INTEGER PRIMARY KEY, label VARCHAR(64)); INSERT INTO symsvel_initial_table VALUES (1, \'original\');');
@@ -170,7 +170,7 @@ final class WorkspaceDatabaseBackupTest extends TestCase
         };
         $root = sys_get_temp_dir().'/symsvel-pg-rollback-'.bin2hex(random_bytes(8));
         mkdir($root);
-        $backup = new WorkspaceDatabaseBackup();
+        $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
         $checkpoint = null;
         try {
             $psql('DROP TABLE IF EXISTS symsvel_new_table; DROP TABLE IF EXISTS symsvel_initial_table; CREATE TABLE symsvel_initial_table (id INTEGER PRIMARY KEY, label TEXT); INSERT INTO symsvel_initial_table VALUES (1, \'original\');');

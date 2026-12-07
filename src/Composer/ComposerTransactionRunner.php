@@ -159,7 +159,7 @@ final class ComposerTransactionRunner
         if ($target !== null) {
             $doctrineProbe->assertMatches($backend, $target, $configured);
         }
-        $databaseBackup = new WorkspaceDatabaseBackup();
+        $databaseBackup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
         $databaseCheckpoint = null;
         $migrationJournal = dirname($backend).'/.symsvel/migration-recovery.json';
         $migrationJournalExisted = file_exists($migrationJournal) || is_link($migrationJournal);

@@ -78,6 +78,9 @@ final class WorkspaceDatabaseTarget
                     throw new \RuntimeException();
                 }
             }
+            if ($driver === 'pdo_pgsql') {
+                WorkspaceSqlClientRouting::assertPostgresEnvironment();
+            }
             $scheme = $driver === 'pdo_pgsql' ? 'postgresql' : 'mysql';
             $credentials = rawurlencode($user).':'.rawurlencode($password);
             $checkpoint = sprintf('%s://%s@%s:%d/%s', $scheme, $credentials, $host, $port, rawurlencode($name));
