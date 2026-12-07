@@ -26,7 +26,7 @@ check(getenv('GITHUB_ACTIONS') === 'true' && getenv('RUNNER_ENVIRONMENT') === 'g
 require $backend.'/vendor/autoload.php';
 
 // Validate this synthetic file independently before the deliberately
- // sanitized transaction resolver. Do not expose Dotenv exception details.
+// sanitized transaction resolver. Do not expose Dotenv exception details.
 try {
     $fixtureValues = (new \Symfony\Component\Dotenv\Dotenv())->parse(
         (string) file_get_contents($backend.'/.env.local')
@@ -54,13 +54,27 @@ $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
 // schema changes or database restore are necessary to verify this contract.
 $nativeIdentity = new ReflectionMethod(WorkspaceDatabaseBackup::class, 'readIdentity');
 
-$password = rawurlencode((string) getenv('SYMSVEL_CI_POSTGRES_PASSWORD'));
+$password = (string) getenv('SYMSVEL_CI_POSTGRES_PASSWORD');
+$setup = new \App\Setup\DatabaseConnectionConfig();
 foreach (['postgresql' => 5432, 'mysql' => 3306, 'mariadb' => 3307] as $driver => $port) {
     $postgres = $driver === 'postgresql';
     $user = $postgres ? 'symsvel_ci' : 'root';
-    // MariaDB uses the native mysql Doctrine DSN, as the real Setup does.
+    // Use the real Setup contract, including native version detection.
+    // DoctrineBundle 3.4.2 determines its default charset from the platform;
+    // DBAL 4.6 PostgreSQL rejects an empty static server version.
     $scheme = $postgres ? 'postgresql' : 'mysql';
-    $url = $scheme.'://'.$user.':'.$password.'@127.0.0.1:'.$port.'/symsvel_rollback_ci';
+    try {
+        $url = $setup->buildSelectedUrl($driver, '127.0.0.1', (string) $port, 'symsvel_rollback_ci', $user, $password);
+    } catch (\Throwable) {
+        throw new LogicException('qualification.setup_database_config.'.$driver);
+    }
+    $options = [];
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $options);
+    check(isset($options['serverVersion']) && is_string($options['serverVersion']) && $options['serverVersion'] !== '',
+        'qualification.setup_server_version.'.$driver);
+    if (!$postgres) {
+        check(($options['charset'] ?? null) === 'utf8mb4', 'qualification.setup_charset.'.$driver);
+    }
     $target = WorkspaceDatabaseTarget::fromUrl($url, $backend);
     echo $driver.': qualifying parameters and native service'.PHP_EOL;
     check($probe->assertMatches($backend, $target, true) === null, 'qualification.doctrine_parameters.'.$driver);
