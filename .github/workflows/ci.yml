@@ -126,6 +126,9 @@ jobs:
           php tests/Fixtures/benchmark-workspace-transaction.php commit
           php tests/Fixtures/benchmark-workspace-transaction.php rollback
 
+      - name: Interrupt a native SQLite restore after a target write
+        run: php tests/Fixtures/qualify-sqlite-restore-crash.php
+
       - name: Measure strict network SQL checkpoint and verification overhead
         env:
           SYMSVEL_CI_POSTGRES_PASSWORD: symsvel_ci_only
