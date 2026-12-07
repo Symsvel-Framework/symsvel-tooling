@@ -15,4 +15,6 @@ return [
     'recovery_cleanup_pending' => 'Les preuves de récupération BDD sont non résolues ou invalides. Nettoyage du checkpoint refusé.',
     'sqlite_integrity_failed' => 'Impossible de vérifier l’intégrité de la base SQLite. Conservez tout checkpoint transactionnel pour vérification manuelle.',
     'sqlite_integrity_mismatch' => 'Le contenu logique SQLite diffère du checkpoint qualifié. La restauration ne peut pas être certifiée ; conservez les preuves.',
+    'network_integrity_failed' => 'Impossible de vérifier le catalogue et les nombres de lignes de la base réseau. Conservez tout checkpoint pour vérification manuelle.',
+    'network_integrity_mismatch' => 'Le catalogue ou les nombres de lignes diffèrent du checkpoint qualifié. La restauration ne peut pas être certifiée ; conservez les preuves.',
 ];

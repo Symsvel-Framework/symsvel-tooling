@@ -107,3 +107,7 @@ EN (lot 3b.2, draft): PostgreSQL native COPY interruption and SQLite native rest
 FR (lot 3c.1, draft) : les restaurations SQLite de développement exigent désormais integrity_check et comparaison SHA3 logique native du schéma/données, user_version et application_id. Une divergence refuse la certification et conserve le checkpoint. Coût des scans et intégrité des moteurs réseau restent à qualifier.
 
 EN (lot 3c.1, draft): development SQLite restoration now requires integrity_check and native logical SHA3 schema/data, user_version and application_id comparison. Mismatch refuses certification and retains evidence. Scan cost and network engine integrity remain pending.
+
+FR (lot 3c.2a, draft) : les restaurations réseau de développement comparent l'inventaire visible des tables et colonnes et la cardinalité exacte des tables ordinaires, avant/après capture et après restauration. Les empreintes sont conservées dans le journal. Ce contrôle ne prouve pas l'égalité des valeurs à cardinalité constante ni de tous les objets SQL. Mesures et qualification complémentaires requises.
+
+EN (lot 3c.2a, draft): development network restores compare visible table/column inventory and exact ordinary-table cardinality before/after capture and after restore. Digests are retained in the journal. This does not prove equal values at unchanged cardinality or equality of every SQL object. Further qualification and measurement required.

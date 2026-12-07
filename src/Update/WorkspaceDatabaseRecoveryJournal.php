@@ -27,7 +27,7 @@ final class WorkspaceDatabaseRecoveryJournal
         $this->publish();
     }
 
-    /** @param array{driver:string,path:string,identity?:list<string>,integrity?:array{sha3:string,user_version:string,application_id:string}} $checkpoint */
+    /** @param array{driver:string,path:string,identity?:list<string>,integrity?:array<string,string>} $checkpoint */
     public function captured(array $checkpoint): void
     {
         $path = $checkpoint['path'];
@@ -46,7 +46,7 @@ final class WorkspaceDatabaseRecoveryJournal
         $this->transition('capturing', 'captured');
     }
 
-    /** @param array{driver:string,path:string,identity?:list<string>,integrity?:array{sha3:string,user_version:string,application_id:string}} $checkpoint */
+    /** @param array{driver:string,path:string,identity?:list<string>,integrity?:array<string,string>} $checkpoint */
     public function beforeRestore(array $checkpoint): void
     {
         $this->assertArchivePath($checkpoint['path']);

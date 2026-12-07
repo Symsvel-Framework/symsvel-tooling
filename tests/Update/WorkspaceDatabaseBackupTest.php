@@ -85,6 +85,8 @@ final class WorkspaceDatabaseBackupTest extends TestCase
                 $checkpoint = $backup->capture($root, $url);
                 $sql('UPDATE symsvel_initial_table SET label = \'changed\'; CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
                 self::assertNotEmpty($checkpoint['identity']);
+                self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['catalog_sha256']);
+                self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['rows_sha256']);
                 $wrong = $checkpoint;
                 $wrong['identity'][1] .= '-different';
                 try {
@@ -93,6 +95,15 @@ final class WorkspaceDatabaseBackupTest extends TestCase
                 } catch (\RuntimeException) {
                     self::assertSame('changed', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
                     self::assertFileExists($checkpoint['path']);
+                }
+                $wrongCounts = $checkpoint;
+                $wrongCounts['integrity']['rows_sha256'] = str_repeat('0', 64);
+                try {
+                    $backup->restore($url, $wrongCounts);
+                    self::fail('Restore with a wrong expected row count digest was certified.');
+                } catch (\RuntimeException $error) {
+                    self::assertFileExists($checkpoint['path']);
+                    self::assertSame('original', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
                 }
                 $backup->restore($url, $checkpoint);
                 self::assertSame('original', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
@@ -187,6 +198,8 @@ final class WorkspaceDatabaseBackupTest extends TestCase
             $checkpoint = $backup->capture($root, $url);
             $psql('UPDATE symsvel_initial_table SET label = \'changed\'; CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
             self::assertNotEmpty($checkpoint['identity']);
+            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['catalog_sha256']);
+            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['rows_sha256']);
             $wrong = $checkpoint;
             $wrong['identity'][1] .= '-different';
             try {
@@ -194,6 +207,15 @@ final class WorkspaceDatabaseBackupTest extends TestCase
                 self::fail('Mismatched PostgreSQL instance accepted.');
             } catch (\RuntimeException) {
                 self::assertFileExists($checkpoint['path']);
+            }
+            $wrongCatalog = $checkpoint;
+            $wrongCatalog['integrity']['catalog_sha256'] = str_repeat('0', 64);
+            try {
+                $backup->restore($url, $wrongCatalog);
+                self::fail('Restore with a wrong expected catalog digest was certified.');
+            } catch (\RuntimeException $error) {
+                self::assertFileExists($checkpoint['path']);
+                self::assertSame('original', $psql('SELECT label FROM symsvel_initial_table WHERE id=1'));
             }
             $backup->restore($url, $checkpoint);
             self::assertSame('original', $psql('SELECT label FROM symsvel_initial_table WHERE id=1'));

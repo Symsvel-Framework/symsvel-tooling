@@ -15,7 +15,7 @@ final class WorkspaceDatabaseBackup
 {
     public function __construct(private readonly bool $strictDevelopmentRouting = false) {}
 
-    /** @return array{driver: string, path: string, identity?: list<string>, integrity?: array{sha3:string,user_version:string,application_id:string}} */
+    /** @return array{driver: string, path: string, identity?: list<string>, integrity?: array<string,string>} */
     public function capture(string $backend, string $databaseUrl, ?array $expectedIdentity = null, ?string $transactionDirectory = null): array
     {
         $parts = $this->parse($databaseUrl);
@@ -24,6 +24,7 @@ final class WorkspaceDatabaseBackup
         if ($expectedIdentity !== null) {
             WorkspaceSqlIdentity::assertMatches($expectedIdentity, $identity ?? []);
         }
+        $networkIntegrity = $identity === null ? null : $this->networkIntegrity($parts, $driver);
         $directory = rtrim($backend, '/').'/.symsvel/transactions';
         if (is_link($directory) || (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory))) {
             throw new \RuntimeException('Database transaction directory inaccessible.');
@@ -71,6 +72,8 @@ final class WorkspaceDatabaseBackup
             if ($identity !== null) {
                 WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
                 $checkpoint['identity'] = $identity;
+                WorkspaceNetworkIntegrity::assertMatches($networkIntegrity ?? [], $this->networkIntegrity($parts, $driver));
+                $checkpoint['integrity'] = $networkIntegrity;
             }
             return $checkpoint;
         } catch (\Throwable $failure) {
@@ -79,7 +82,7 @@ final class WorkspaceDatabaseBackup
         }
     }
 
-    /** @param array{driver: string, path: string, identity?: list<string>, integrity?: array{sha3:string,user_version:string,application_id:string}} $checkpoint */
+    /** @param array{driver: string, path: string, identity?: list<string>, integrity?: array<string,string>} $checkpoint */
     public function restore(string $databaseUrl, array $checkpoint): void
     {
         if (is_link($checkpoint['path']) || !is_file($checkpoint['path']) || filesize($checkpoint['path']) === 0) {
@@ -97,6 +100,10 @@ final class WorkspaceDatabaseBackup
                 throw WorkspaceDatabaseEnvironment::error('identity_unavailable');
             }
             WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
+            $integrity = $checkpoint['integrity'] ?? null;
+            if (!is_array($integrity) || !isset($integrity['catalog_sha256'], $integrity['rows_sha256'])) {
+                throw WorkspaceDatabaseEnvironment::error('network_integrity_failed');
+            }
         }
         if ($driver === 'sqlite') {
             $integrity = null;
@@ -174,7 +181,33 @@ final class WorkspaceDatabaseBackup
         }
         if ($identity !== null) {
             WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
+            WorkspaceNetworkIntegrity::assertMatches($checkpoint['integrity'], $this->networkIntegrity($parts, $driver));
         }
+    }
+
+    /** @return array{catalog_sha256:string,rows_sha256:string} */
+    private function networkIntegrity(array $parts, string $driver): array
+    {
+        if ($driver === 'postgresql') {
+            [$connection, $environment] = $this->postgresConnection($parts);
+            $arguments = ['psql', '--no-psqlrc', '--no-align', '--tuples-only',
+                '--no-password', '--set=ON_ERROR_STOP=1', ...$connection];
+            $option = '--command=';
+        } else {
+            [$connection, $environment, $database] = $this->mysqlConnection($parts);
+            $arguments = ['mysql', ...WorkspaceSqlClientRouting::mysqlClientOptions('mysql'),
+                '--batch', '--raw', '--skip-column-names', ...$connection, '--database='.$database];
+            $option = '--execute=';
+        }
+        return WorkspaceNetworkIntegrity::fingerprint($driver, static function (string $sql) use ($arguments, $environment, $option): string {
+            $process = new Process([...$arguments, $option.$sql], null, $environment);
+            $process->setTimeout(900);
+            $process->run();
+            if (!$process->isSuccessful()) {
+                throw WorkspaceDatabaseEnvironment::error('network_integrity_failed');
+            }
+            return $process->getOutput();
+        });
     }
 
     /** @return list<string>|null */
@@ -197,7 +230,7 @@ final class WorkspaceDatabaseBackup
             '--batch', '--raw', '--skip-column-names', ...$connection, '--database='.$database, '--execute='.$query], $env);
     }
 
-    /** @param array{driver: string, path: string, identity?: list<string>, integrity?: array{sha3:string,user_version:string,application_id:string}} $checkpoint */
+    /** @param array{driver: string, path: string, identity?: list<string>, integrity?: array<string,string>} $checkpoint */
     public function discard(array $checkpoint): void
     {
         if (is_file($checkpoint['path']) && !unlink($checkpoint['path'])) {
