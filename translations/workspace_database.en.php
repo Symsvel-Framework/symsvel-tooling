@@ -12,4 +12,5 @@ return [
     'identity_mismatch' => 'The SQL instance identity differs from the qualified checkpoint target. Operation refused; preserve any checkpoint.',
     'recovery_evidence_failed' => 'Unable to persist database recovery evidence. Preserve the transaction checkpoint for manual verification.',
     'recovery_archive_changed' => 'The database checkpoint is missing, unsafe or altered. Restoration refused; preserve the evidence.',
+    'recovery_cleanup_pending' => 'Database recovery evidence is unresolved or invalid. Checkpoint cleanup refused.',
 ];

@@ -75,6 +75,32 @@ final class WorkspaceDatabaseRecoveryJournal
         $this->transition('captured', 'committed');
     }
 
+    /** Refuse deferred cleanup of an unresolved or malformed database journal. */
+    public static function assertCleanupAllowed(string $directory): void
+    {
+        $path = $directory.'/database-recovery.json';
+        clearstatcache(true, $path);
+        if (!file_exists($path) && !is_link($path)) {
+            return; // A legacy or non-database checkpoint.
+        }
+        try {
+            $stat = @lstat($path);
+            if (is_link($path) || !is_file($path) || $stat === false || $stat['nlink'] > 1
+                || $stat['size'] <= 0 || $stat['size'] > 65536) {
+                throw new \RuntimeException();
+            }
+            $data = json_decode((string) file_get_contents($path), true, 16, JSON_THROW_ON_ERROR);
+            if (!is_array($data) || ($data['schema'] ?? null) !== 1
+                || !is_string($data['transaction'] ?? null)
+                || !preg_match('/^[a-f0-9]{32}$/D', $data['transaction'])
+                || !in_array($data['state'] ?? null, ['workspace_restored', 'committed'], true)) {
+                throw new \RuntimeException();
+            }
+        } catch (\Throwable) {
+            throw WorkspaceDatabaseEnvironment::error('recovery_cleanup_pending');
+        }
+    }
+
     private function transition(string $expected, string $next): void
     {
         if ($this->data['state'] !== $expected) {

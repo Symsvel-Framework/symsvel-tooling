@@ -91,3 +91,7 @@ EN (lot 2c.2, draft): read-only SQL fingerprints compared between Doctrine, chec
 FR (lot 3a, draft) : le journal database-recovery.json et le dump résident dans le checkpoint Composer. L'état restoring est publié avant restauration, après vérification SHA-256 ; une restauration incertaine conserve les preuves. Aucun rejeu automatique. Les états finaux seuls autorisent le nettoyage différé de ce checkpoint. Qualification des interruptions réelles encore ouverte.
 
 EN (lot 3a, draft): database-recovery.json and dump reside in the Composer checkpoint. Restoring is published before restore after SHA-256 verification; uncertain recovery retains evidence. No automatic replay. Only final states authorize deferred cleanup of this checkpoint. Real interruption qualification remains open.
+
+FR (lot 3b.1, draft) : un journal BDD non final ou invalide bloque également le nettoyage différé, même si le registre contient déjà le checkpoint. Test d'interruption réelle de restauration MySQL/MariaDB sur les services dédiés de CI ; pas de rejeu automatique. PostgreSQL/SQLite restent à qualifier.
+
+EN (lot 3b.1, draft): a non-final or invalid database journal also blocks deferred cleanup, even if already queued. Actual MySQL/MariaDB restore interruption tested on dedicated CI services; no automatic replay. PostgreSQL/SQLite qualification remains pending.

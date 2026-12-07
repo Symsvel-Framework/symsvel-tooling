@@ -61,6 +61,35 @@ final class WorkspaceDatabaseRecoveryJournalTest extends TestCase
         }
     }
 
+    public function testCleanupRejectsEveryNonFinalStateAndMalformedEvidence(): void
+    {
+        $journal = new WorkspaceDatabaseRecoveryJournal($this->directory, str_repeat('b', 32), ['driver'=>'pdo_sqlite','path'=>'/db.sqlite']);
+        $this->assertCleanupRefused();
+        $archive = $this->directory.'/.database-test';
+        file_put_contents($archive, 'archive');
+        $checkpoint = ['driver'=>'sqlite','path'=>$archive];
+        $journal->captured($checkpoint);
+        $this->assertCleanupRefused();
+        $journal->beforeRestore($checkpoint);
+        $this->assertCleanupRefused();
+        $journal->databaseRestored();
+        $this->assertCleanupRefused();
+        $journal->workspaceRestored();
+        WorkspaceDatabaseRecoveryJournal::assertCleanupAllowed($this->directory);
+        file_put_contents($this->directory.'/database-recovery.json', '{');
+        $this->assertCleanupRefused();
+    }
+
+    private function assertCleanupRefused(): void
+    {
+        try {
+            WorkspaceDatabaseRecoveryJournal::assertCleanupAllowed($this->directory);
+            self::fail('Unresolved database evidence must not authorize cleanup.');
+        } catch (\RuntimeException) {
+            self::assertFileExists($this->directory.'/database-recovery.json');
+        }
+    }
+
     private function state(): array
     {
         return json_decode(file_get_contents($this->directory.'/database-recovery.json'), true, 16, JSON_THROW_ON_ERROR);

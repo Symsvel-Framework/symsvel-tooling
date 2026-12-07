@@ -137,6 +137,9 @@ final class WorkspaceCleanupRegistry
         if (!is_dir($base) || str_replace(DIRECTORY_SEPARATOR, '/', realpath($base) ?: '') !== $base) {
             throw new \RuntimeException('Invalid transaction directory: '.$base);
         }
+        if (is_dir($path)) {
+            WorkspaceDatabaseRecoveryJournal::assertCleanupAllowed($path);
+        }
     }
 
 }
