@@ -98,7 +98,7 @@ final class ComponentUpdater
             // A partially moved runtime must never be discarded if its return
             // to the workspace failed: keep the checkpoint for recovery.
             if ($runtime->hasPendingMoves()) {
-                throw new \RuntimeException(
+                throw new WorkspaceRecoveryRequired(
                     'Runtime capture interrupted, incomplete restoration; backup retained: '.$transaction,
                     0,
                     $failure,
@@ -141,7 +141,7 @@ final class ComponentUpdater
                 }
             }
             if ($errors !== []) {
-                throw new \RuntimeException('Incomplete rollback: '.implode(' ; ', $errors).'; snapshot : '.$transaction, 0, $failure);
+                throw new WorkspaceRecoveryRequired('Incomplete rollback: '.implode(' ; ', $errors).'; snapshot : '.$transaction, 0, $failure);
             }
             // A complete rollback no longer needs its checkpoint. An incomplete
             // rollback retains it above for manual recovery.

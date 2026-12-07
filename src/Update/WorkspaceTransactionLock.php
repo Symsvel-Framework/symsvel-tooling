@@ -86,13 +86,17 @@ final class WorkspaceTransactionLock
             if (!rewind($handle) || fwrite($handle, $marker) !== strlen($marker) || !fflush($handle)) {
                 throw self::error('unavailable');
             }
+            $recoveryRequired = false;
             try {
                 $operation($lock);
+            } catch (WorkspaceRecoveryRequired $failure) {
+                $recoveryRequired = true;
+                throw $failure;
             } finally {
-                // A normal unwind (success or reported failure) releases the
-                // guard. Existing checkpoint/recovery contracts still apply.
+                // An explicitly incomplete recovery is not a normal unwind:
+                // preserve the marker alongside its checkpoints.
                 $lock->assertFileIdentity();
-                if (!ftruncate($handle, 0) || !fflush($handle)) {
+                if (!$recoveryRequired && (!ftruncate($handle, 0) || !fflush($handle))) {
                     throw self::error('release_failed');
                 }
             }

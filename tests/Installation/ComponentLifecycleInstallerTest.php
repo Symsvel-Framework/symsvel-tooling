@@ -7,6 +7,8 @@ namespace SymSvel\Tooling\Tests\Installation;
 use PHPUnit\Framework\TestCase;
 use SymSvel\Tooling\Installation\ComponentLifecycleInstaller;
 use SymSvel\Tooling\Installation\ComponentInstaller;
+use SymSvel\Tooling\Composer\ComposerTransactionRunner;
+use SymSvel\Tooling\Installation\SetupState;
 use Symfony\Component\Process\Process;
 
 final class ComponentLifecycleInstallerTest extends TestCase
@@ -27,12 +29,8 @@ final class ComponentLifecycleInstallerTest extends TestCase
             'modules' => [],
             'components' => ['app' => ['symsvel-framework/module-users']],
         ], JSON_THROW_ON_ERROR));
-        mkdir($this->workspace.'/backend/scripts');
-        file_put_contents($this->workspace.'/backend/scripts/symsvel-composer-transaction.php', <<<'PHP'
-<?php
-file_put_contents(__DIR__.'/../native-module-invocation.json', json_encode(array_slice($argv, 1), JSON_THROW_ON_ERROR));
-PHP
-        );
+        file_put_contents($this->workspace.'/backend/composer.lock', '{"packages":[]}');
+        (new SetupState())->initialize($this->workspace);
     }
 
     protected function tearDown(): void
@@ -75,7 +73,7 @@ PHP
         (new Process(['git', 'commit', '-m', 'fixture'], $repository))->mustRun();
         file_put_contents($this->workspace.'/backend/marker.txt', 'untouched');
 
-        $installer = new ComponentLifecycleInstaller(new ComponentInstaller(['app' => $repository]));
+        $installer = $this->installer($repository);
         try {
             $installer->install($this->workspace.'/backend', 'app');
             self::fail('Invalid Svelte layout must fail after clone and npm.');
@@ -102,7 +100,7 @@ PHP
         (new Process(['git', 'add', '.'], $repository))->mustRun();
         (new Process(['git', 'commit', '-m', 'fixture'], $repository))->mustRun();
 
-        (new ComponentLifecycleInstaller(new ComponentInstaller(['app' => $repository])))
+        ($this->installer($repository))
             ->install($this->workspace.'/backend', 'app');
 
         self::assertDirectoryDoesNotExist($this->workspace.'/app/.git');
@@ -113,7 +111,7 @@ PHP
         self::assertMatchesRegularExpression('/^[a-f0-9]{40}$/D', $manifest['revision']);
         self::assertArrayHasKey('src/routes/.gitkeep', $manifest['files']);
         self::assertFileExists($this->workspace.'/backend/.symsvel/svelte-files.json');
-        self::assertSame(['require', 'symsvel-framework/module-users', '--bootstrap'], json_decode((string) file_get_contents($this->workspace.'/backend/native-module-invocation.json'), true, 512, JSON_THROW_ON_ERROR));
+        self::assertSame(['require', 'symsvel-framework/module-users'], json_decode((string) file_get_contents($this->workspace.'/backend/native-module-invocation.json'), true, 512, JSON_THROW_ON_ERROR));
     }
 
 
@@ -136,7 +134,7 @@ PHP
         file_put_contents($this->workspace.'/backend/marker.txt', 'before');
 
         try {
-            (new ComponentLifecycleInstaller(new ComponentInstaller(['app' => $repository])))
+            ($this->installer($repository))
                 ->install($this->workspace.'/backend', 'app');
             self::fail('The second build must fail.');
         } catch (\RuntimeException $error) {
@@ -147,6 +145,26 @@ PHP
         self::assertDirectoryDoesNotExist($this->workspace.'/app');
         self::assertSame('before', file_get_contents($this->workspace.'/backend/marker.txt'));
         self::assertFileDoesNotExist($this->workspace.'/backend/.symsvel/svelte-files.json');
+        self::assertFileDoesNotExist($this->workspace.'/backend/vendor/native-module-fixture.php');
+        self::assertFileDoesNotExist($this->workspace.'/backend/native-module-invocation.json');
+        self::assertSame('{}', file_get_contents($this->workspace.'/backend/composer.json'));
+        self::assertSame('{"packages":[]}', file_get_contents($this->workspace.'/backend/composer.lock'));
+    }
+
+    private function installer(string $repository): ComponentLifecycleInstaller
+    {
+        $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $backend): void {
+            if (($command[1] ?? null) !== 'require') {
+                return;
+            }
+            file_put_contents($backend.'/native-module-invocation.json', json_encode(array_slice($command, 1), JSON_THROW_ON_ERROR));
+            // Simulate real Composer side effects so a final build failure must
+            // restore the dependency manifests and vendor, not only sources.
+            file_put_contents($backend.'/composer.json', '{"require":{"symsvel-framework/module-users":"1.0"}}');
+            file_put_contents($backend.'/composer.lock', '{"packages":[{"name":"symsvel-framework/module-users"}]}');
+            file_put_contents($backend.'/vendor/native-module-fixture.php', 'installed');
+        });
+        return new ComponentLifecycleInstaller(new ComponentInstaller(['app' => $repository]), transactions: $runner);
     }
 
     public function testRejectsUnknownComponentWithoutTouchingWorkspace(): void

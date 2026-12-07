@@ -18,6 +18,7 @@ use SymSvel\Tooling\Update\ProjectChannel;
 use SymSvel\Tooling\Update\WorkspaceDatabaseBackup;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
+use SymSvel\Tooling\Update\WorkspaceRecoveryRequired;
 use SymSvel\Tooling\Module\ComposerModuleMigrationCatalog;
 use SymSvel\Tooling\Module\ModuleMigrationDiff;
 use SymSvel\Tooling\Module\ModuleMigrationRegistry;
@@ -44,9 +45,10 @@ final class ComposerTransactionRunner
     /**
      * @param list<string> $arguments Composer arguments, starting with require/update/remove
      * @param null|callable(string):void $progress
+     * @param null|\Closure():void $completeComponent Finalize a newly installed interface before the native bootstrap transaction commits.
      * @param null|array<string, array{revision: string, incoming: array<string, string>, baseline: array<string, string>, plan: array{add: list<string>, replace: list<string>, delete: list<string>, conflicts: list<string>}, upstream: string}> $interfaceUpdates Prepared native plans; null preserves Composer-only behavior.
      */
-    public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null, ?array $interfaceUpdates = null, bool $optionalBootstrap = false, ?WorkspaceTransactionLock $lock = null): void
+    public function run(string $backend, array $arguments, ?callable $progress = null, bool $bootstrap = false, ?BackendNativeUpdatePlan $backUpdate = null, ?array $interfaceUpdates = null, bool $optionalBootstrap = false, ?WorkspaceTransactionLock $lock = null, ?\Closure $completeComponent = null): void
     {
         if (!in_array($arguments[0] ?? '', ['require', 'update', 'remove'], true)) {
             throw new \InvalidArgumentException('Unsupported Composer operation.');
@@ -64,12 +66,15 @@ final class ComposerTransactionRunner
             }
         }
         if ($lock === null) {
-            WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $held) use ($backend, $arguments, $progress, $bootstrap, $backUpdate, $interfaceUpdates, $optionalBootstrap): void {
-                $this->run($backend, $arguments, $progress, $bootstrap, $backUpdate, $interfaceUpdates, $optionalBootstrap, $held);
+            WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $held) use ($backend, $arguments, $progress, $bootstrap, $backUpdate, $interfaceUpdates, $optionalBootstrap, $completeComponent): void {
+                $this->run($backend, $arguments, $progress, $bootstrap, $backUpdate, $interfaceUpdates, $optionalBootstrap, $held, $completeComponent);
             });
             return;
         }
         $lock->assertHeldFor($backend);
+        if ($completeComponent !== null && !$bootstrap) {
+            throw new \InvalidArgumentException('Bootstrap is restricted to native module installation.');
+        }
         $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
         if ($backUpdate !== null && ($bootstrap || $optionalBootstrap || $arguments[0] !== 'update' || $backUpdate->backend !== $backend)) {
             throw new \InvalidArgumentException('Native Back plan incompatible with transaction.');
@@ -183,7 +188,7 @@ final class ComposerTransactionRunner
             // A capture that failed to move an original back must retain the
             // entire checkpoint. A successful local return is already handled
             // inside RuntimeArtifactSnapshot::capture().
-            throw new \RuntimeException(
+            throw new WorkspaceRecoveryRequired(
                 'BACK / Initial snapshot incomplete: '.$failure->getMessage().'; Composer operation cancelled before execution ; snapshot retained: '.$transaction,
                 0,
                 $failure,
@@ -241,6 +246,9 @@ final class ComposerTransactionRunner
                 $this->execute(['composer', 'audit', '--locked'], $backend, $progress);
                 $backUpdate?->commit();
             }
+            // The component owner must finish synchronization/build while the
+            // Composer manifests, vendor and runtime checkpoints are still live.
+            $completeComponent?->__invoke();
         } catch (\Throwable $failure) {
             $recoveryErrors = [];
             if ($databaseCheckpoint !== null) {
@@ -302,7 +310,7 @@ final class ComposerTransactionRunner
                 }
             }
             if ($recoveryErrors !== []) {
-                throw new \RuntimeException(
+                throw new WorkspaceRecoveryRequired(
                     'Composer failed: '.$failure->getMessage().'; incomplete recovery: '.implode(' ; ', $recoveryErrors).
                     '; snapshot retained: '.$transaction,
                     0,

@@ -12,6 +12,7 @@ use SymSvel\Tooling\Update\BackendNativeUpdater;
 use SymSvel\Tooling\Update\ComponentUpdater;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
 use SymSvel\Tooling\Update\WorkspaceTransactionLockException;
+use SymSvel\Tooling\Update\WorkspaceRecoveryRequired;
 
 final class WorkspaceTransactionLockTest extends TestCase
 {
@@ -36,7 +37,7 @@ final class WorkspaceTransactionLockTest extends TestCase
     {
         WorkspaceTransactionLock::run($this->backend, function (WorkspaceTransactionLock $held): void {
             $held->assertHeldFor($this->backend);
-            foreach (['guard', 'composer', 'global', 'back', 'component'] as $operation) {
+            foreach (['guard', 'composer', 'global', 'back', 'component', 'install'] as $operation) {
                 $child = $this->child($this->backend, $operation);
                 self::assertSame(23, $child->run(), $child->getErrorOutput());
                 self::assertSame('busy', $child->getOutput());
@@ -85,6 +86,22 @@ final class WorkspaceTransactionLockTest extends TestCase
         self::assertSame('interrupted', $next->getOutput());
         self::assertDirectoryDoesNotExist($this->backend.'/.symsvel/transactions');
         self::assertSame("active\n", file_get_contents($this->path()));
+    }
+
+    public function testIncompleteRecoveryKeepsMarkerEvenAfterNormalUnwind(): void
+    {
+        try {
+            WorkspaceTransactionLock::run($this->backend, static function (): void {
+                throw new WorkspaceRecoveryRequired('fixture incomplete recovery');
+            });
+            self::fail('Expected incomplete recovery.');
+        } catch (WorkspaceRecoveryRequired $error) {
+            self::assertSame('fixture incomplete recovery', $error->getMessage());
+        }
+        self::assertSame("active\n", file_get_contents($this->path()));
+        $next = $this->child($this->backend, 'install');
+        self::assertSame(23, $next->run(), $next->getErrorOutput());
+        self::assertSame('interrupted', $next->getOutput());
     }
 
     public function testGuardCannotAuthorizeAnotherWorkspace(): void
@@ -154,6 +171,9 @@ try {
             break;
         case 'component':
             (new \SymSvel\Tooling\Update\ComponentUpdater())->update($backend, 'bo');
+            break;
+        case 'install':
+            (new \SymSvel\Tooling\Installation\ComponentLifecycleInstaller())->install($backend, 'app');
             break;
         case 'interrupt':
             \SymSvel\Tooling\Update\WorkspaceTransactionLock::run($backend, static function (): void { exit(0); });

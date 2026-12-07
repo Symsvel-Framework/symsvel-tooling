@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Installation;
 
 use SymSvel\Tooling\Composer\WorkspaceFileSnapshot;
+use SymSvel\Tooling\Composer\ComposerTransactionRunner;
+use SymSvel\Tooling\Update\WorkspaceTransactionLock;
+use SymSvel\Tooling\Update\WorkspaceRecoveryRequired;
 use SymSvel\Tooling\Module\SvelteModuleSynchronizer;
 use SymSvel\Tooling\Update\WorkspaceCleanupRegistry;
 use SymSvel\Tooling\Update\ProjectChannel;
-use SymSvel\Tooling\Process\PhpCliExecutableResolver;
 use SymSvel\Tooling\Process\NativeCommand;
 use SymSvel\Tooling\Filesystem\NativeTreeRemoval;
 use Symfony\Component\Process\Process;
@@ -19,6 +21,7 @@ final class ComponentLifecycleInstaller
     public function __construct(
         private readonly ComponentInstaller $installer = new ComponentInstaller(),
         private readonly SvelteModuleSynchronizer $synchronizer = new SvelteModuleSynchronizer(),
+        private readonly ComposerTransactionRunner $transactions = new ComposerTransactionRunner(),
     ) {
     }
 
@@ -31,6 +34,13 @@ final class ComponentLifecycleInstaller
         if (basename($backend) !== 'backend' || !is_file($backend.'/composer.json')) {
             throw new \RuntimeException('Invalid backend layout.');
         }
+        WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $lock) use ($backend, $component): void {
+            $this->installLocked($backend, $component, $lock);
+        });
+    }
+
+    private function installLocked(string $backend, string $component, WorkspaceTransactionLock $lock): void
+    {
         $workspace = dirname($backend);
         $target = $workspace.'/'.$component;
         if (file_exists($target) || is_link($target)) {
@@ -64,7 +74,7 @@ final class ComponentLifecycleInstaller
             }
             throw $failure;
         }
-        $databaseMigrationStarted = false;
+        $componentFinalized = false;
         try {
             $this->installer->install($workspace, [$component], null, ProjectChannel::read($backend));
             if ($component === 'app') {
@@ -80,60 +90,36 @@ final class ComponentLifecycleInstaller
                 if (!is_array($packages) || !array_is_list($packages)) {
                     throw new \RuntimeException('Native App modules not declared.');
                 }
-                $launcher = $backend.'/scripts/symsvel-composer-transaction.php';
-                if (!is_file($launcher) || is_link($launcher)) {
-                    throw new \RuntimeException('Composer transaction launcher not found.');
-                }
                 foreach ($packages as $package) {
                     if (!is_string($package) || preg_match('~^symsvel-framework/module-[a-z][a-z0-9-]*$~D', $package) !== 1) {
                         throw new \RuntimeException('Invalid native App package.');
                     }
-                    $require = new Process([PhpCliExecutableResolver::resolve(), $launcher, 'require', $package, '--bootstrap'], $backend);
-                    $require->setTimeout(600);
-                    $require->run();
-                    if (!$require->isSuccessful()) {
-                        throw new \RuntimeException('Unable to install native App module: '.trim($require->getErrorOutput() ?: $require->getOutput()));
-                    }
                 }
-            }
-            $this->synchronizer->sync($backend);
-            // During initial setup, defer all interface builds until the wizard
-            // has finished provisioning the database and first administrator.
-            if (getenv('SYMSVEL_DEFER_BUILDS') !== '1') {
-                $environment = (new InterfaceApiOrigin())->publish($backend, $component)['environment'];
-                $build = new Process(NativeCommand::resolve(['npm', 'run', 'build']), $target, $environment);
-                $build->setTimeout(600);
-                $build->run();
-                if (!$build->isSuccessful()) {
-                    throw new \RuntimeException('Build after synchronization failed: '.trim($build->getErrorOutput() ?: $build->getOutput()));
+                if ($packages !== []) {
+                    // One native bootstrap transaction, under the already held
+                    // workspace guard. Do not start a child transaction or
+                    // commit dependencies before the last interface build.
+                    $this->transactions->run($backend, ['require', ...$packages], bootstrap: true, lock: $lock,
+                        completeComponent: function () use ($backend, $component, $target, &$componentFinalized): void {
+                            $this->finalizeComponent($backend, $component, $target);
+                            $componentFinalized = true;
+                        });
+                } else {
+                    $this->finalizeComponent($backend, $component, $target);
                 }
-            }
-            if ($component === 'app') {
-                // The initial Setup Wizard executes migrations separately; after
-                // a completed setup, the newly installed module needs its tables.
-                $stateFile = $workspace.'/.symsvel/setup.json';
-                if (is_file($stateFile) && !is_link($stateFile)) {
-                    $state = json_decode((string) file_get_contents($stateFile), true, 512, JSON_THROW_ON_ERROR);
-                    if (($state['status'] ?? null) === 'completed') {
-                        $databaseMigrationStarted = true;
-                        $migrate = new Process([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:module:migrations:compile', '--source=composer', '--execute', '--no-interaction'], $backend);
-                        $migrate->setTimeout(600);
-                        $migrate->run();
-                        if (!$migrate->isSuccessful()) {
-                            throw new \RuntimeException('Native App module migrations failed: '.trim($migrate->getErrorOutput() ?: $migrate->getOutput()));
-                        }
-                    }
-                }
+            } else {
+                $this->finalizeComponent($backend, $component, $target);
             }
         } catch (\Throwable $failure) {
-            if ($databaseMigrationStarted) {
-                // Database changes are outside WorkspaceFileSnapshot. Never roll back
-                // Composer/module sources while migrations may have been applied.
-                throw new \RuntimeException(
-                    'App installation interrupted during migrations; sources and checkpoint retained for diagnosis and recovery. Do not retry automatically. Checkpoint: '.$transaction,
-                    0,
-                    $failure,
-                );
+            if ($failure instanceof WorkspaceRecoveryRequired) {
+                // The inner transaction could not certify its state. Keep the
+                // new component and both checkpoints for manual recovery.
+                throw $failure;
+            }
+            if ($componentFinalized) {
+                // The finalizer succeeded, but an error occurred after it.
+                // Do not undo only sources after Composer may have committed.
+                throw new WorkspaceRecoveryRequired($failure->getMessage(), 0, $failure);
             }
             $errors = [];
             if (is_dir($target) && !is_link($target)) {
@@ -149,12 +135,27 @@ final class ComponentLifecycleInstaller
                 $errors[] = 'Source restoration: '.$error->getMessage();
             }
             if ($errors !== []) {
-                throw new \RuntimeException('Installation failed; incomplete rollback: '.implode(' ; ', $errors).'; snapshot : '.$transaction, 0, $failure);
+                throw new WorkspaceRecoveryRequired('Installation failed; incomplete rollback: '.implode(' ; ', $errors).'; snapshot : '.$transaction, 0, $failure);
             }
             throw new \RuntimeException('Installation cancelled, previous state restored: '.$failure->getMessage(), 0, $failure);
         }
         $cleanup = new WorkspaceCleanupRegistry($backend);
         $cleanup->enqueue([$transaction]);
         $cleanup->cleanup();
+    }
+
+    private function finalizeComponent(string $backend, string $component, string $target): void
+    {
+        $this->synchronizer->sync($backend);
+        // Initial setup owns its builds when explicitly deferred.
+        if (getenv('SYMSVEL_DEFER_BUILDS') !== '1') {
+            $environment = (new InterfaceApiOrigin())->publish($backend, $component)['environment'];
+            $build = new Process(NativeCommand::resolve(['npm', 'run', 'build']), $target, $environment);
+            $build->setTimeout(600);
+            $build->run();
+            if (!$build->isSuccessful()) {
+                throw new \RuntimeException('Build after synchronization failed: '.trim($build->getErrorOutput() ?: $build->getOutput()));
+            }
+        }
     }
 }
