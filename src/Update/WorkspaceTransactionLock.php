@@ -28,6 +28,96 @@ final class WorkspaceTransactionLock
     /** @param callable(self):void $operation */
     public static function run(string $backend, callable $operation): void
     {
+        self::withFile($backend, true, static function (self $lock) use ($operation): void {
+            if ($lock->marker() !== null) {
+                throw self::error('interrupted');
+            }
+            // Publish a distinct identity before mutation. An acknowledgement
+            // of an earlier interruption cannot clear a later transaction.
+            $marker = 'active:'.bin2hex(random_bytes(16))."\n";
+            if (!rewind($lock->handle) || fwrite($lock->handle, $marker) !== strlen($marker) || !fflush($lock->handle)) {
+                throw self::error('unavailable');
+            }
+            $recoveryRequired = false;
+            try {
+                $operation($lock);
+            } catch (WorkspaceRecoveryRequired $failure) {
+                $recoveryRequired = true;
+                throw $failure;
+            } finally {
+                $lock->assertFileIdentity();
+                if (!$recoveryRequired) {
+                    $lock->clearMarker();
+                }
+            }
+        });
+    }
+
+    /** Read-only inspection; never create a missing lock. */
+    public static function interruptedTransaction(string $backend): ?string
+    {
+        return self::withFile($backend, false, static fn (self $lock): ?string => $lock->marker());
+    }
+
+    /**
+     * Acknowledge only an exact interrupted transaction after manual recovery.
+     * This is not a restore procedure and never removes checkpoint evidence.
+     */
+    public static function acknowledge(string $backend, string $transaction, bool $writersStopped, bool $verifiedWorkspace): void
+    {
+        if (!$writersStopped || !$verifiedWorkspace || !preg_match('/^[a-f0-9]{32}$/D', $transaction)) {
+            throw self::error('verification_required');
+        }
+        $acknowledged = self::withFile($backend, false, static function (self $lock) use ($transaction): bool {
+            if ($lock->marker() !== $transaction) {
+                throw self::error('identity_mismatch');
+            }
+            $directory = dirname($lock->path);
+            foreach (['maintenance.json', 'production-migrations.json', 'migration-recovery.json', 'module-removal-recovery.json'] as $name) {
+                $path = $directory.'/'.$name;
+                clearstatcache(true, $path);
+                if (is_link($path) || file_exists($path)) {
+                    throw self::error('pending_recovery');
+                }
+            }
+            $lock->clearMarker();
+            return true;
+        });
+        if ($acknowledged !== true) {
+            throw self::error('identity_mismatch');
+        }
+    }
+
+    private function marker(): ?string
+    {
+        $stat = fstat($this->handle);
+        if ($stat === false) {
+            throw self::error('unavailable');
+        }
+        if ($stat['size'] === 0) {
+            return null;
+        }
+        if ($stat['size'] !== 40 || !rewind($this->handle)) {
+            throw self::error('invalid_marker');
+        }
+        $marker = fread($this->handle, 40);
+        if (!is_string($marker) || !preg_match('/^active:([a-f0-9]{32})\n$/D', $marker, $matches)) {
+            throw self::error('invalid_marker');
+        }
+        return $matches[1];
+    }
+
+    private function clearMarker(): void
+    {
+        $this->assertFileIdentity();
+        if (!ftruncate($this->handle, 0) || !fflush($this->handle)) {
+            throw self::error('release_failed');
+        }
+    }
+
+    /** @template T @param callable(self):T $operation @return T|null */
+    private static function withFile(string $backend, bool $create, callable $operation): mixed
+    {
         if (is_link($backend)) {
             throw self::error('unsafe');
         }
@@ -38,6 +128,9 @@ final class WorkspaceTransactionLock
         $directory = dirname($backend).'/.symsvel';
         if (is_link($directory) || (file_exists($directory) && !is_dir($directory))) {
             throw self::error('unsafe');
+        }
+        if (!$create && !is_dir($directory)) {
+            return null;
         }
         // Match SetupState's directory creation policy; do not change existing ACLs.
         if (!is_dir($directory) && !@mkdir($directory, 0775) && !is_dir($directory)) {
@@ -51,7 +144,10 @@ final class WorkspaceTransactionLock
         if (is_link($path) || (file_exists($path) && !is_file($path))) {
             throw self::error('unsafe');
         }
-        $handle = @fopen($path, 'x+b');
+        if (!$create && !file_exists($path)) {
+            return null;
+        }
+        $handle = $create ? @fopen($path, 'x+b') : false;
         $created = $handle !== false;
         if (!$created) {
             clearstatcache(true, $path);
@@ -74,32 +170,7 @@ final class WorkspaceTransactionLock
                 throw self::error('busy');
             }
             $lock->assertFileIdentity();
-            $stat = fstat($handle);
-            if ($stat === false) {
-                throw self::error('unavailable');
-            }
-            if ($stat['size'] !== 0) {
-                throw self::error('interrupted');
-            }
-            // Publish before the first workspace mutation; never truncate on open.
-            $marker = "active\n";
-            if (!rewind($handle) || fwrite($handle, $marker) !== strlen($marker) || !fflush($handle)) {
-                throw self::error('unavailable');
-            }
-            $recoveryRequired = false;
-            try {
-                $operation($lock);
-            } catch (WorkspaceRecoveryRequired $failure) {
-                $recoveryRequired = true;
-                throw $failure;
-            } finally {
-                // An explicitly incomplete recovery is not a normal unwind:
-                // preserve the marker alongside its checkpoints.
-                $lock->assertFileIdentity();
-                if (!$recoveryRequired && (!ftruncate($handle, 0) || !fflush($handle))) {
-                    throw self::error('release_failed');
-                }
-            }
+            return $operation($lock);
         } finally {
             fclose($handle);
             $lock->handle = null;
@@ -138,7 +209,7 @@ final class WorkspaceTransactionLock
         return new WorkspaceTransactionLockException($key, self::message($key, $locale));
     }
 
-    public static function message(string $key, string $locale): string
+    public static function message(string $key, string $locale, array $parameters = []): string
     {
         $locale = preg_match('/^fr(?:$|[_\-.@])/i', $locale) ? 'fr' : 'en';
         $translator = new Translator($locale);
@@ -147,6 +218,6 @@ final class WorkspaceTransactionLock
         foreach (['en', 'fr'] as $language) {
             $translator->addResource('array', require dirname(__DIR__, 2).'/translations/workspace_transaction.'.$language.'.php', $language);
         }
-        return $translator->trans($key);
+        return $translator->trans($key, $parameters);
     }
 }

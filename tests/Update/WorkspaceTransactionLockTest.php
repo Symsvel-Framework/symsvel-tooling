@@ -13,6 +13,7 @@ use SymSvel\Tooling\Update\ComponentUpdater;
 use SymSvel\Tooling\Update\WorkspaceTransactionLock;
 use SymSvel\Tooling\Update\WorkspaceTransactionLockException;
 use SymSvel\Tooling\Update\WorkspaceRecoveryRequired;
+use SymSvel\Tooling\Update\WorkspaceTransactionRecoveryCli;
 
 final class WorkspaceTransactionLockTest extends TestCase
 {
@@ -80,12 +81,12 @@ final class WorkspaceTransactionLockTest extends TestCase
     {
         $child = $this->child($this->backend, 'interrupt');
         self::assertSame(0, $child->run(), $child->getErrorOutput());
-        self::assertSame("active\n", file_get_contents($this->path()));
+        self::assertMatchesRegularExpression('/^active:[a-f0-9]{32}\\n$/D', (string) file_get_contents($this->path()));
         $next = $this->child($this->backend, 'composer');
         self::assertSame(23, $next->run(), $next->getErrorOutput());
         self::assertSame('interrupted', $next->getOutput());
         self::assertDirectoryDoesNotExist($this->backend.'/.symsvel/transactions');
-        self::assertSame("active\n", file_get_contents($this->path()));
+        self::assertMatchesRegularExpression('/^active:[a-f0-9]{32}\\n$/D', (string) file_get_contents($this->path()));
     }
 
     public function testIncompleteRecoveryKeepsMarkerEvenAfterNormalUnwind(): void
@@ -98,10 +99,83 @@ final class WorkspaceTransactionLockTest extends TestCase
         } catch (WorkspaceRecoveryRequired $error) {
             self::assertSame('fixture incomplete recovery', $error->getMessage());
         }
-        self::assertSame("active\n", file_get_contents($this->path()));
+        self::assertMatchesRegularExpression('/^active:[a-f0-9]{32}\\n$/D', (string) file_get_contents($this->path()));
         $next = $this->child($this->backend, 'install');
         self::assertSame(23, $next->run(), $next->getErrorOutput());
         self::assertSame('interrupted', $next->getOutput());
+    }
+
+    public function testAcknowledgementRequiresExactIdentityAndPreservesCheckpoints(): void
+    {
+        self::assertNull(WorkspaceTransactionLock::interruptedTransaction($this->backend));
+        self::assertFileDoesNotExist($this->path());
+        $child = $this->child($this->backend, 'interrupt');
+        self::assertSame(0, $child->run(), $child->getErrorOutput());
+        $id = WorkspaceTransactionLock::interruptedTransaction($this->backend);
+        self::assertNotNull($id);
+        $marker = file_get_contents($this->path());
+        $checkpoint = $this->backend.'/.symsvel/transactions/'.str_repeat('a', 32);
+        mkdir($checkpoint, 0775, true);
+        file_put_contents($checkpoint.'/evidence', 'preserve');
+        foreach ([
+            [$id, false, true, 'verification_required'],
+            [$id, true, false, 'verification_required'],
+            [str_repeat($id[0] === 'a' ? 'b' : 'a', 32), true, true, 'identity_mismatch'],
+        ] as [$candidate, $stopped, $verified, $reason]) {
+            try {
+                WorkspaceTransactionLock::acknowledge($this->backend, $candidate, $stopped, $verified);
+                self::fail('Unverified acknowledgement accepted.');
+            } catch (WorkspaceTransactionLockException $error) {
+                self::assertSame($reason, $error->reason);
+            }
+            self::assertSame($marker, file_get_contents($this->path()));
+        }
+        $journal = dirname($this->path()).'/migration-recovery.json';
+        file_put_contents($journal, '{}');
+        try {
+            WorkspaceTransactionLock::acknowledge($this->backend, $id, true, true);
+            self::fail('Pending migration recovery ignored.');
+        } catch (WorkspaceTransactionLockException $error) {
+            self::assertSame('pending_recovery', $error->reason);
+        }
+        unlink($journal);
+
+        $cli = new WorkspaceTransactionRecoveryCli();
+        $messages = [];
+        $emit = static function (string $message) use (&$messages): void { $messages[] = $message; };
+        self::assertSame(1, $cli->run($this->backend, 'recovery:status', [], $emit, $emit));
+        self::assertStringContainsString($id, end($messages));
+        self::assertSame(2, $cli->run($this->backend, 'recovery:finalize', ['--transaction='.$id, '--writers-stopped'], $emit, $emit));
+        self::assertSame($marker, file_get_contents($this->path()));
+        self::assertSame(0, $cli->run($this->backend, 'recovery:finalize', ['--transaction='.$id, '--writers-stopped', '--verified-workspace'], $emit, $emit));
+        self::assertFileExists($this->path());
+        self::assertSame('', file_get_contents($this->path()));
+        self::assertSame('preserve', file_get_contents($checkpoint.'/evidence'));
+        self::assertSame(0, $cli->run($this->backend, 'recovery:status', [], $emit, $emit));
+
+        $child = $this->child($this->backend, 'interrupt');
+        self::assertSame(0, $child->run(), $child->getErrorOutput());
+        self::assertNotSame($id, WorkspaceTransactionLock::interruptedTransaction($this->backend));
+        self::assertSame(1, $cli->run($this->backend, 'recovery:finalize', ['--transaction='.$id, '--writers-stopped', '--verified-workspace'], $emit, $emit));
+    }
+
+    public function testAcknowledgementCannotClearActiveGuard(): void
+    {
+        WorkspaceTransactionLock::run($this->backend, function (): void {
+            $child = $this->child($this->backend, 'acknowledge');
+            self::assertSame(23, $child->run(), $child->getErrorOutput());
+            self::assertSame('busy', $child->getOutput());
+        });
+    }
+
+    public function testMalformedMarkerFailsClosed(): void
+    {
+        mkdir(dirname($this->path()));
+        file_put_contents($this->path(), 'corrupted');
+        $child = $this->child($this->backend, 'guard');
+        self::assertSame(23, $child->run(), $child->getErrorOutput());
+        self::assertSame('invalid_marker', $child->getOutput());
+        self::assertSame('corrupted', file_get_contents($this->path()));
     }
 
     public function testGuardCannotAuthorizeAnotherWorkspace(): void
@@ -174,6 +248,9 @@ try {
             break;
         case 'install':
             (new \SymSvel\Tooling\Installation\ComponentLifecycleInstaller())->install($backend, 'app');
+            break;
+        case 'acknowledge':
+            \SymSvel\Tooling\Update\WorkspaceTransactionLock::acknowledge($backend, str_repeat('a', 32), true, true);
             break;
         case 'interrupt':
             \SymSvel\Tooling\Update\WorkspaceTransactionLock::run($backend, static function (): void { exit(0); });

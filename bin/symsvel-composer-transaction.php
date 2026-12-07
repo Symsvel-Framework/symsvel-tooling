@@ -6,6 +6,15 @@ declare(strict_types=1);
 // rollback, verification and deferred cleanup.
 $operation = $argv[1] ?? '';
 $args = array_slice($argv, 2);
+if (in_array($operation, ['recovery:status', 'recovery:finalize'], true)) {
+    $backend = getcwd();
+    require_once $backend.'/vendor/autoload.php';
+    exit((new \SymSvel\Tooling\Update\WorkspaceTransactionRecoveryCli())->run(
+        $backend, $operation, $args,
+        static function (string $message): void { fwrite(STDOUT, $message.PHP_EOL); },
+        static function (string $message): void { fwrite(STDERR, $message.PHP_EOL); },
+    ));
+}
 if (in_array($operation, ['record-back', 'update-back'], true)) {
     if ($args !== []) {
         fwrite(STDERR, "[symsvel] $operation does not accept arguments\n");
