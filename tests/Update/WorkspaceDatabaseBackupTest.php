@@ -78,12 +78,41 @@ final class WorkspaceDatabaseBackupTest extends TestCase
             };
             $root = sys_get_temp_dir().'/symsvel-'.$driver.'-rollback-'.bin2hex(random_bytes(8));
             mkdir($root);
-            $backup = new WorkspaceDatabaseBackup();
+            $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
             $checkpoint = null;
             try {
                 $sql('DROP TABLE IF EXISTS symsvel_new_table; DROP TABLE IF EXISTS symsvel_initial_table; CREATE TABLE symsvel_initial_table (id INTEGER PRIMARY KEY, label VARCHAR(64)); INSERT INTO symsvel_initial_table VALUES (1, \'original\');');
                 $checkpoint = $backup->capture($root, $url);
-                $sql('UPDATE symsvel_initial_table SET label = \'changed\'; CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
+                $sql('UPDATE symsvel_initial_table SET label = \'changed\';');
+                $changed = $backup->capture($root, $url);
+                try {
+                    self::assertSame($checkpoint['integrity']['rows_sha256'], $changed['integrity']['rows_sha256']);
+                    self::assertNotSame($checkpoint['integrity']['data_sha256'], $changed['integrity']['data_sha256']);
+                } finally {
+                    $backup->discard($changed);
+                }
+                $sql('CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
+                self::assertNotEmpty($checkpoint['identity']);
+                self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['catalog_sha256']);
+                self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['rows_sha256']);
+                $wrong = $checkpoint;
+                $wrong['identity'][1] .= '-different';
+                try {
+                    $backup->restore($url, $wrong);
+                    self::fail('Mismatched server identity accepted.');
+                } catch (\RuntimeException) {
+                    self::assertSame('changed', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
+                    self::assertFileExists($checkpoint['path']);
+                }
+                $wrongCounts = $checkpoint;
+                $wrongCounts['integrity']['data_sha256'] = str_repeat('0', 64);
+                try {
+                    $backup->restore($url, $wrongCounts);
+                    self::fail('Restore with a wrong expected data digest was certified.');
+                } catch (\RuntimeException $error) {
+                    self::assertFileExists($checkpoint['path']);
+                    self::assertSame('original', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
+                }
                 $backup->restore($url, $checkpoint);
                 self::assertSame('original', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
                 self::assertSame('0', $sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='symsvel_rollback_ci' AND table_name='symsvel_new_table'"));
@@ -170,12 +199,40 @@ final class WorkspaceDatabaseBackupTest extends TestCase
         };
         $root = sys_get_temp_dir().'/symsvel-pg-rollback-'.bin2hex(random_bytes(8));
         mkdir($root);
-        $backup = new WorkspaceDatabaseBackup();
+        $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
         $checkpoint = null;
         try {
             $psql('DROP TABLE IF EXISTS symsvel_new_table; DROP TABLE IF EXISTS symsvel_initial_table; CREATE TABLE symsvel_initial_table (id INTEGER PRIMARY KEY, label TEXT); INSERT INTO symsvel_initial_table VALUES (1, \'original\');');
             $checkpoint = $backup->capture($root, $url);
-            $psql('UPDATE symsvel_initial_table SET label = \'changed\'; CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
+            $psql('UPDATE symsvel_initial_table SET label = \'changed\';');
+            $changed = $backup->capture($root, $url);
+            try {
+                self::assertSame($checkpoint['integrity']['rows_sha256'], $changed['integrity']['rows_sha256']);
+                self::assertNotSame($checkpoint['integrity']['data_sha256'], $changed['integrity']['data_sha256']);
+            } finally {
+                $backup->discard($changed);
+            }
+            $psql('CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
+            self::assertNotEmpty($checkpoint['identity']);
+            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['catalog_sha256']);
+            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['rows_sha256']);
+            $wrong = $checkpoint;
+            $wrong['identity'][1] .= '-different';
+            try {
+                $backup->restore($url, $wrong);
+                self::fail('Mismatched PostgreSQL instance accepted.');
+            } catch (\RuntimeException) {
+                self::assertFileExists($checkpoint['path']);
+            }
+            $wrongCatalog = $checkpoint;
+            $wrongCatalog['integrity']['catalog_sha256'] = str_repeat('0', 64);
+            try {
+                $backup->restore($url, $wrongCatalog);
+                self::fail('Restore with a wrong expected catalog digest was certified.');
+            } catch (\RuntimeException $error) {
+                self::assertFileExists($checkpoint['path']);
+                self::assertSame('original', $psql('SELECT label FROM symsvel_initial_table WHERE id=1'));
+            }
             $backup->restore($url, $checkpoint);
             self::assertSame('original', $psql('SELECT label FROM symsvel_initial_table WHERE id=1'));
             self::assertSame('0', $psql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='symsvel_new_table'"));
@@ -200,13 +257,25 @@ final class WorkspaceDatabaseBackupTest extends TestCase
         mkdir($root);
         $database = $root.'/database.sqlite';
         $url = 'sqlite://'.$database;
-        $this->sql($database, "CREATE TABLE example (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO example VALUES (1, 'initial');");
-        $backup = new WorkspaceDatabaseBackup();
+        $this->sql($database, "PRAGMA journal_mode=WAL; PRAGMA user_version=7; PRAGMA application_id=42; CREATE TABLE example (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO example VALUES (1, 'initial');");
+        $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
         $checkpoint = null;
         try {
             $checkpoint = $backup->capture($root, $url);
-            $this->sql($database, "UPDATE example SET name = 'modified'; INSERT INTO example VALUES (2, 'new'); CREATE TABLE unexpected (id INTEGER); INSERT INTO unexpected VALUES (7);");
+            $this->sql($database, "PRAGMA user_version=8; PRAGMA application_id=43; UPDATE example SET name = 'modified'; INSERT INTO example VALUES (2, 'new'); CREATE TABLE unexpected (id INTEGER); INSERT INTO unexpected VALUES (7);");
+            self::assertSame('7', $checkpoint['integrity']['user_version']);
+            self::assertSame('42', $checkpoint['integrity']['application_id']);
+            $wrong = $checkpoint;
+            $wrong['integrity']['sha3'] = str_repeat('0', 64);
+            try {
+                $backup->restore($url, $wrong);
+                self::fail('Mismatched SQLite logical fingerprint accepted.');
+            } catch (\RuntimeException) {
+                self::assertSame('modified', trim($this->sql($database, 'SELECT name FROM example WHERE id=1;')));
+                self::assertFileExists($checkpoint['path']);
+            }
             $backup->restore($url, $checkpoint);
+            self::assertSame($checkpoint['integrity'], \SymSvel\Tooling\Update\WorkspaceSqliteIntegrity::fingerprint($database));
             self::assertSame('initial', trim($this->sql($database, 'SELECT name FROM example;')));
             self::assertSame('1', trim($this->sql($database, 'SELECT COUNT(*) FROM example;')));
             self::assertSame('0', trim($this->sql($database, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='unexpected';")));

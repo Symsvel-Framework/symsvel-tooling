@@ -23,11 +23,11 @@ final class ComponentNativePreparation
     public function prepare(string $backend, string $component, string $upstream, string $channel = ProjectChannel::DEV): array
     {
         if (!in_array($component, ['bo', 'app', 'front'], true)) {
-            throw new \InvalidArgumentException('Unknown component: '.$component);
+            throw WorkspaceDiagnostic::argument('unknown_component', ['%component%'=>$component]);
         }
         $directory = dirname($backend).'/'.$component;
         if (is_link($directory) || !is_dir($directory)) {
-            throw new \RuntimeException('Composant absent ou symbolique : '.$component);
+            throw WorkspaceDiagnostic::error('component_missing', ['%component%'=>$component]);
         }
         $baseline = (new ComponentManifest($backend))->get($component)
             ?? $this->legacy->recover($directory, $component);

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SymSvel\Tooling\Command;
 
+use SymSvel\Tooling\Update\WorkspaceDiagnostic;
+
 use SymSvel\Tooling\Update\ComponentUpdater;
 use SymSvel\Tooling\Installation\ComponentLifecycleInstaller;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -19,7 +21,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * Existing components are updated through a native-file manifest and source/runtime checkpoints.
  */
-#[AsCommand(name: 'symsvel:component:update', description: 'Install or update a SvelteKit interface')]
+#[AsCommand(name: 'symsvel:component:update')]
 final class SymSvelComponentUpdateCommand extends Command
 {
     public function __construct(
@@ -32,7 +34,8 @@ final class SymSvelComponentUpdateCommand extends Command
 
     protected function configure(): void
     {
-        $this->addArgument('component', InputArgument::REQUIRED, 'bo, app or front');
+        $this->setDescription(WorkspaceDiagnostic::message('component_description'));
+        $this->addArgument('component', InputArgument::REQUIRED, WorkspaceDiagnostic::message('component_argument'));
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -40,13 +43,13 @@ final class SymSvelComponentUpdateCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $component = $input->getArgument('component');
         if (!is_string($component) || !in_array($component, ['bo', 'app', 'front'], true)) {
-            $io->error('Invalid component: expected bo, app or front.');
+            $io->error(WorkspaceDiagnostic::format(WorkspaceDiagnostic::argument('component_invalid')));
             return Command::INVALID;
         }
 
         if (basename(rtrim($this->projectDir, '/')) !== 'backend'
             || !is_file($this->projectDir.'/composer.json')) {
-            $io->error('The Symfony backend must be in backend/ with composer.json.');
+            $io->error(WorkspaceDiagnostic::format(WorkspaceDiagnostic::error('backend_required')));
             return Command::FAILURE;
         }
 
@@ -57,10 +60,10 @@ final class SymSvelComponentUpdateCommand extends Command
                 $this->updater->update($this->projectDir, $component, static function (string $message) use ($output): void {
                     $output->write($message, false, OutputInterface::OUTPUT_RAW);
                 });
-                $io->success('Component '.$component.' updated.');
+                $io->success(WorkspaceDiagnostic::message('component_updated', ['%component%'=>$component]));
                 return Command::SUCCESS;
             } catch (\Throwable $exception) {
-                $io->error($exception->getMessage());
+                $io->error(\Symfony\Component\Console\Formatter\OutputFormatter::escape(WorkspaceDiagnostic::format($exception)));
                 return Command::FAILURE;
             }
         }
@@ -68,11 +71,11 @@ final class SymSvelComponentUpdateCommand extends Command
         try {
             $this->lifecycleInstaller->install($this->projectDir, $component);
         } catch (\Throwable $exception) {
-            $io->error($exception->getMessage());
+            $io->error(\Symfony\Component\Console\Formatter\OutputFormatter::escape(WorkspaceDiagnostic::format($exception)));
             return Command::FAILURE;
         }
 
-        $io->success('Component '.$component.' installed.');
+        $io->success(WorkspaceDiagnostic::message('component_installed', ['%component%'=>$component]));
         return Command::SUCCESS;
     }
 }

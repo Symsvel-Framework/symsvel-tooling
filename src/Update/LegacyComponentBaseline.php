@@ -21,13 +21,13 @@ final class LegacyComponentBaseline
     /** @return array{revision: string, files: array<string, string>} */
     public function recover(string $directory, string $component): array
     {
-        $expected = self::REPOSITORIES[$component] ?? throw new \InvalidArgumentException('Unknown component.');
+        $expected = self::REPOSITORIES[$component] ?? throw WorkspaceDiagnostic::argument('component_unknown');
         if (!is_dir($directory.'/.git')) {
-            throw new \RuntimeException('Migration failed: native Git history missing.');
+            throw WorkspaceDiagnostic::error('legacy_history_missing');
         }
         $origin = trim($this->git($directory, ['remote', 'get-url', 'origin']));
         if (!preg_match('~^(?:git@github\\.com:|https://github\\.com/)Symsvel-Framework/'.preg_quote($expected, '~').'\\.git$~iD', $origin)) {
-            throw new \RuntimeException('Automatic migration refused: origin is not the official SymSvel repository.');
+            throw WorkspaceDiagnostic::error('legacy_origin_invalid');
         }
         $branch = trim($this->git($directory, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], false));
         if ($branch === '') {
@@ -38,14 +38,14 @@ final class LegacyComponentBaseline
                 $remoteRefs = trim($this->git($directory, ['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/']));
                 $candidates = array_values(array_filter(explode("\n", $remoteRefs), static fn (string $ref): bool => $ref !== '' && $ref !== 'refs/remotes/origin/HEAD'));
                 if (count($candidates) !== 1) {
-                    throw new \RuntimeException('Migration failed: native remote branch ambiguous or missing.');
+                    throw WorkspaceDiagnostic::error('legacy_branch_ambiguous');
                 }
                 $branch = $candidates[0];
             }
         }
         $revision = trim($this->git($directory, ['merge-base', 'HEAD', $branch]));
         if (!preg_match('/^[a-f0-9]{40}$/D', $revision)) {
-            throw new \RuntimeException('Migration failed: native ancestor not found.');
+            throw WorkspaceDiagnostic::error('legacy_ancestor_missing');
         }
         $paths = $this->git($directory, ['ls-tree', '-r', '-z', '--name-only', $revision]);
         $files = [];
@@ -54,7 +54,7 @@ final class LegacyComponentBaseline
                 continue;
             }
             if (str_contains($path, '..') || str_starts_with($path, '/')) {
-                throw new \RuntimeException('Invalid native path.');
+                throw WorkspaceDiagnostic::error('legacy_path_invalid');
             }
             $content = $this->git($directory, ['show', $revision.':'.$path]);
             $files[$path] = hash('sha256', $content);

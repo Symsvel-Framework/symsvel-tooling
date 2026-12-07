@@ -39,10 +39,7 @@ final class ComponentUpdatePreflight
     public function assertSafe(array $plan): void
     {
         if ($plan['conflicts'] !== []) {
-            throw new \RuntimeException(
-                "Native update refused: conflicts detected before any changes:\n - "
-                .implode("\n - ", $plan['conflicts']),
-            );
+            throw WorkspaceDiagnostic::error('native_conflicts', ['%paths%'=>implode("\n - ", $plan['conflicts'])]);
         }
     }
 }
