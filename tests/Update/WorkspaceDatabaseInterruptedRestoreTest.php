@@ -59,7 +59,9 @@ final class WorkspaceDatabaseInterruptedRestoreTest extends TestCase
         $args = ['mysql', ...WorkspaceSqlClientRouting::mysqlClientOptions('mysql'),
             '--protocol=TCP', '--batch', '--raw', '--skip-column-names',
             '--host='.$parts['host'], '--port='.$parts['port'],
-            '--user='.rawurldecode((string) $parts['user']), '--database=symsvel_rollback_ci'];
+            '--user='.rawurldecode((string) $parts['user'])];
+        // The observer must remain connected while the target schema is
+        // absent between DROP DATABASE and CREATE DATABASE.
         $env = WorkspaceSqlClientRouting::mysqlEnvironment(rawurldecode((string) ($parts['pass'] ?? '')));
         $sql = static function (string $query) use ($args, $env): string {
             $process = new Process([...$args, '--execute='.$query], null, $env, timeout: 10);
@@ -70,6 +72,20 @@ final class WorkspaceDatabaseInterruptedRestoreTest extends TestCase
             $value = $sql("SELECT ID FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() AND INFO LIKE '".$pause."%'");
             return preg_match('/^[0-9]+$/D', $value) ? (int) $value : null;
         };
+        $stopPausedConnection = static function (int $id) use ($sql, $findPausedConnection): void {
+            if ($findPausedConnection() === $id) {
+                $sql('KILL CONNECTION '.$id);
+            }
+            $deadline = microtime(true) + 10;
+            do {
+                if ($findPausedConnection() === null
+                    && $sql('SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = '.$id) === '0') {
+                    return;
+                }
+                usleep(100000);
+            } while (microtime(true) < $deadline);
+            throw new \RuntimeException('Fixture SQL connection did not terminate.');
+        };
         $backup = new WorkspaceDatabaseBackup(strictDevelopmentRouting: true);
         $baseline = null;
         $child = null;
@@ -78,7 +94,7 @@ final class WorkspaceDatabaseInterruptedRestoreTest extends TestCase
             // Save the original disposable database independently so even the
             // deliberately incomplete test import can be cleaned up afterwards.
             $baseline = $backup->capture($root.'/baseline', $url);
-            $sql('CREATE TABLE '.$table.' (id INTEGER PRIMARY KEY); INSERT INTO '.$table.' VALUES (1)');
+            $sql('CREATE TABLE symsvel_rollback_ci.'.$table.' (id INTEGER PRIMARY KEY); INSERT INTO symsvel_rollback_ci.'.$table.' VALUES (1)');
             $script = <<<'PHP'
 require $argv[1];
 $backend = $argv[2];
@@ -141,7 +157,7 @@ PHP;
             $remaining = $findPausedConnection();
             if ($remaining !== null) {
                 self::assertSame($connectionId, $remaining);
-                $sql('KILL CONNECTION '.$remaining);
+                $stopPausedConnection($remaining);
             }
             $connectionId = null;
             self::assertSame($journal['transaction'], WorkspaceTransactionLock::interruptedTransaction($backend));
@@ -182,7 +198,9 @@ PHP;
             if ($baseline !== null) {
                 $remaining = $findPausedConnection();
                 if ($remaining !== null) {
-                    $sql('KILL CONNECTION '.$remaining);
+                    $stopPausedConnection($remaining);
+                } elseif ($connectionId !== null) {
+                    $stopPausedConnection($connectionId);
                 }
                 $backup->restore($url, $baseline);
                 $backup->discard($baseline);

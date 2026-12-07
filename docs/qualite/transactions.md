@@ -95,3 +95,7 @@ EN (lot 3a, draft): database-recovery.json and dump reside in the Composer check
 FR (lot 3b.1, draft) : un journal BDD non final ou invalide bloque également le nettoyage différé, même si le registre contient déjà le checkpoint. Test d'interruption réelle de restauration MySQL/MariaDB sur les services dédiés de CI ; pas de rejeu automatique. PostgreSQL/SQLite restent à qualifier.
 
 EN (lot 3b.1, draft): a non-final or invalid database journal also blocks deferred cleanup, even if already queued. Actual MySQL/MariaDB restore interruption tested on dedicated CI services; no automatic replay. PostgreSQL/SQLite qualification remains pending.
+
+FR : le test d'interruption MySQL/MariaDB supervise le serveur sans sélectionner la base restaurée, qui peut temporairement disparaître. Il attend la fermeture de la connexion interrompue avant la restauration de la fixture.
+
+EN: the MySQL/MariaDB interruption test monitors the server without selecting the temporarily absent target database and waits for the interrupted connection to close before restoring the fixture.
