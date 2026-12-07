@@ -99,3 +99,7 @@ EN (lot 3b.1, draft): a non-final or invalid database journal also blocks deferr
 FR : le test d'interruption MySQL/MariaDB supervise le serveur sans sélectionner la base restaurée, qui peut temporairement disparaître. Il attend la fermeture de la connexion interrompue avant la restauration de la fixture.
 
 EN: the MySQL/MariaDB interruption test monitors the server without selecting the temporarily absent target database and waits for the interrupted connection to close before restoring the fixture.
+
+FR (lot 3b.2, draft) : qualification PostgreSQL par interruption réelle pendant COPY et SQLite par refus de restauration native sous verrou exclusif. Les deux tests exigent la conservation des preuves et le refus de nouvelle transaction. L'arrêt brutal en cours de copie SQLite reste à qualifier séparément.
+
+EN (lot 3b.2, draft): PostgreSQL native COPY interruption and SQLite native restore refusal under an exclusive lock. Both require retained evidence and refusal of new transactions. Mid-copy SQLite termination remains a separate qualification.
