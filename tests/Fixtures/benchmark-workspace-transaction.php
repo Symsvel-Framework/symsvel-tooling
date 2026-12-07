@@ -56,7 +56,11 @@ function ioCounters(): array
 
 function ioDelta(array $start, array $end): array
 {
-    return array_map(static fn (int $a, int $b): int => $b - $a, $start, $end);
+    $delta = [];
+    foreach ($start as $name => $value) {
+        $delta[$name] = $end[$name] - $value;
+    }
+    return $delta;
 }
 
 function checkpointSize(string $directory): array

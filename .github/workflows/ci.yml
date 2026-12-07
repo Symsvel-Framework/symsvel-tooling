@@ -126,6 +126,11 @@ jobs:
           php tests/Fixtures/benchmark-workspace-transaction.php commit
           php tests/Fixtures/benchmark-workspace-transaction.php rollback
 
+      - name: Measure strict network SQL checkpoint and verification overhead
+        env:
+          SYMSVEL_CI_POSTGRES_PASSWORD: symsvel_ci_only
+        run: php tests/Fixtures/benchmark-network-checkpoints.php
+
       - name: Qualify single document writer with distinct Linux accounts
         run: |
           if ! command -v setfacl >/dev/null 2>&1; then
