@@ -83,7 +83,15 @@ final class WorkspaceDatabaseBackupTest extends TestCase
             try {
                 $sql('DROP TABLE IF EXISTS symsvel_new_table; DROP TABLE IF EXISTS symsvel_initial_table; CREATE TABLE symsvel_initial_table (id INTEGER PRIMARY KEY, label VARCHAR(64)); INSERT INTO symsvel_initial_table VALUES (1, \'original\');');
                 $checkpoint = $backup->capture($root, $url);
-                $sql('UPDATE symsvel_initial_table SET label = \'changed\'; CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
+                $sql('UPDATE symsvel_initial_table SET label = \'changed\';');
+                $changed = $backup->capture($root, $url);
+                try {
+                    self::assertSame($checkpoint['integrity']['rows_sha256'], $changed['integrity']['rows_sha256']);
+                    self::assertNotSame($checkpoint['integrity']['data_sha256'], $changed['integrity']['data_sha256']);
+                } finally {
+                    $backup->discard($changed);
+                }
+                $sql('CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
                 self::assertNotEmpty($checkpoint['identity']);
                 self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['catalog_sha256']);
                 self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['rows_sha256']);
@@ -97,10 +105,10 @@ final class WorkspaceDatabaseBackupTest extends TestCase
                     self::assertFileExists($checkpoint['path']);
                 }
                 $wrongCounts = $checkpoint;
-                $wrongCounts['integrity']['rows_sha256'] = str_repeat('0', 64);
+                $wrongCounts['integrity']['data_sha256'] = str_repeat('0', 64);
                 try {
                     $backup->restore($url, $wrongCounts);
-                    self::fail('Restore with a wrong expected row count digest was certified.');
+                    self::fail('Restore with a wrong expected data digest was certified.');
                 } catch (\RuntimeException $error) {
                     self::assertFileExists($checkpoint['path']);
                     self::assertSame('original', $sql('SELECT label FROM symsvel_initial_table WHERE id=1'));
@@ -196,7 +204,15 @@ final class WorkspaceDatabaseBackupTest extends TestCase
         try {
             $psql('DROP TABLE IF EXISTS symsvel_new_table; DROP TABLE IF EXISTS symsvel_initial_table; CREATE TABLE symsvel_initial_table (id INTEGER PRIMARY KEY, label TEXT); INSERT INTO symsvel_initial_table VALUES (1, \'original\');');
             $checkpoint = $backup->capture($root, $url);
-            $psql('UPDATE symsvel_initial_table SET label = \'changed\'; CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
+            $psql('UPDATE symsvel_initial_table SET label = \'changed\';');
+            $changed = $backup->capture($root, $url);
+            try {
+                self::assertSame($checkpoint['integrity']['rows_sha256'], $changed['integrity']['rows_sha256']);
+                self::assertNotSame($checkpoint['integrity']['data_sha256'], $changed['integrity']['data_sha256']);
+            } finally {
+                $backup->discard($changed);
+            }
+            $psql('CREATE TABLE symsvel_new_table (id INTEGER); INSERT INTO symsvel_new_table VALUES (2);');
             self::assertNotEmpty($checkpoint['identity']);
             self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['catalog_sha256']);
             self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $checkpoint['integrity']['rows_sha256']);

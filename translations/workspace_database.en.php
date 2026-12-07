@@ -15,6 +15,6 @@ return [
     'recovery_cleanup_pending' => 'Database recovery evidence is unresolved or invalid. Checkpoint cleanup refused.',
     'sqlite_integrity_failed' => 'Unable to verify SQLite database integrity. Preserve any transaction checkpoint for manual verification.',
     'sqlite_integrity_mismatch' => 'SQLite logical contents differ from the qualified checkpoint. Restoration cannot be certified; preserve the evidence.',
-    'network_integrity_failed' => 'Unable to verify network database catalog and row counts. Preserve any checkpoint for manual verification.',
-    'network_integrity_mismatch' => 'Database catalog or row counts differ from the qualified checkpoint. Restoration cannot be certified; preserve the evidence.',
+    'network_integrity_failed' => 'Unable to verify network database catalog, row counts or data fingerprints. Preserve any checkpoint for manual verification.',
+    'network_integrity_mismatch' => 'Database catalog, row counts or data fingerprints differ from the qualified checkpoint. Restoration cannot be certified; preserve the evidence.',
 ];

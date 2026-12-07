@@ -26,15 +26,28 @@ final class WorkspaceNetworkIntegrityTest extends TestCase
                 return $count."\n";
             };
         };
-        $original = WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('3', 'text'));
-        self::assertSame($original, WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('3', 'text', true)));
-        $rows = WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('4', 'text'));
+        $stream = static function (int $count, string $digit = 'a'): callable {
+            return static function (string $sql, callable $consume) use ($count, $digit): void {
+                self::assertStringContainsString('SHA2(CONCAT(', $sql);
+                self::assertStringContainsString('ORDER BY BINARY digest', $sql);
+                // Split records at arbitrary pipe boundaries.
+                $consume(substr(str_repeat($digit, 64), 0, 17));
+                $consume(str_repeat($digit, 47)."\n".str_repeat(str_repeat($digit, 64)."\n", $count - 1));
+            };
+        };
+        $original = WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('3', 'text'), $stream(3));
+        self::assertSame($original, WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('3', 'text', true), $stream(3)));
+        $rows = WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('4', 'text'), $stream(4));
         self::assertSame($original['catalog_sha256'], $rows['catalog_sha256']);
         self::assertNotSame($original['rows_sha256'], $rows['rows_sha256']);
-        $schema = WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('3', 'varchar'));
+        $schema = WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('3', 'varchar'), $stream(3));
         self::assertNotSame($original['catalog_sha256'], $schema['catalog_sha256']);
         self::assertSame($original['rows_sha256'], $schema['rows_sha256']);
-        self::assertCount(12, $queries);
+        $changed = WorkspaceNetworkIntegrity::fingerprint('mysql', $fixture('3', 'text'), $stream(3, 'b'));
+        self::assertSame($original['catalog_sha256'], $changed['catalog_sha256']);
+        self::assertSame($original['rows_sha256'], $changed['rows_sha256']);
+        self::assertNotSame($original['data_sha256'], $changed['data_sha256']);
+        self::assertCount(15, $queries);
         $this->expectException(\RuntimeException::class);
         WorkspaceNetworkIntegrity::assertMatches($original, $rows);
     }
@@ -42,7 +55,7 @@ final class WorkspaceNetworkIntegrityTest extends TestCase
     public function testMalformedMetadataFailsWithoutLeakingClientOutput(): void
     {
         try {
-            WorkspaceNetworkIntegrity::fingerprint('postgresql', static fn (): string => 'private metadata secret');
+            WorkspaceNetworkIntegrity::fingerprint('postgresql', static fn (): string => 'private metadata secret', static function (): void {});
             self::fail('Malformed catalog accepted.');
         } catch (\RuntimeException $error) {
             self::assertStringNotContainsString('secret', $error->getMessage());

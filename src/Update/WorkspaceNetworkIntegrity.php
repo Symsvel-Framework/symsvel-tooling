@@ -6,15 +6,16 @@ namespace SymSvel\Tooling\Update;
 
 /**
  * Independent network database verification: visible table/column metadata
- * and exact cardinality of each ordinary table. Not a hash of row values
- * or a complete comparison of all database objects and privileges.
+ * exact cardinality and native serialized row hashes of ordinary tables.
+ * Not a complete comparison of all database objects, types or privileges.
  */
 final class WorkspaceNetworkIntegrity
 {
     /** @param callable(string):string $query
-     *  @return array{catalog_sha256:string,rows_sha256:string}
+     *  @param callable(string,callable(string):void):void $stream
+     *  @return array{catalog_sha256:string,rows_sha256:string,data_sha256:string}
      */
-    public static function fingerprint(string $driver, callable $query): array
+    public static function fingerprint(string $driver, callable $query, callable $stream): array
     {
         try {
             if (!in_array($driver, ['postgresql', 'mysql', 'mariadb'], true)) {
@@ -33,6 +34,7 @@ final class WorkspaceNetworkIntegrity
             $columns = self::records($query("SELECT $json($columnFields)$cast FROM information_schema.columns WHERE $scope"), $postgres ? 18 : 16);
 
             $rows = [];
+            $data = [];
             foreach ($tables as [$schema, $table, $type]) {
                 // Metadata includes views, but reading views could execute
                 // application functions or access unrelated databases.
@@ -48,15 +50,69 @@ final class WorkspaceNetworkIntegrity
                     throw new \RuntimeException();
                 }
                 $rows[] = [$schema, $table, $count];
+                $tableColumns = array_values(array_filter($columns, static fn (array $column): bool => $column[0] === $schema && $column[1] === $table));
+                usort($tableColumns, static fn (array $a, array $b): int => (int) $a[3] <=> (int) $b[3]);
+                if ($postgres) {
+                    // row_to_json preserves JSON text and column order (unlike
+                    // jsonb canonicalization). Hash within the server.
+                    $statement = "SELECT digest FROM (SELECT encode(sha256(convert_to(row_to_json(t)::text, 'UTF8')), 'hex') AS digest FROM ".$qualified.' AS t) AS hashes ORDER BY digest COLLATE "C"';
+                } else {
+                    $fields = [];
+                    foreach ($tableColumns as $column) {
+                        if (!is_string($column[2])) {
+                            throw new \RuntimeException();
+                        }
+                        $field = self::identifier($column[2], false);
+                        // NULL has its own tag; HEX frames binary strings,
+                        // embedded delimiters and empty values unambiguously.
+                        $fields[] = "IF($field IS NULL,'N',CONCAT('V',HEX(CAST($field AS BINARY))))";
+                    }
+                    if ($fields === []) {
+                        throw new \RuntimeException();
+                    }
+                    $statement = "SELECT SHA2(CONCAT(".implode(",'|',", $fields)."),256) AS digest FROM ".$qualified.' ORDER BY BINARY digest';
+                }
+                $data[] = [$schema, $table, self::streamDigest($statement, $count, $stream)];
             }
             return [
                 'catalog_sha256' => self::digest([$tables, $columns]),
                 'rows_sha256' => self::digest($rows),
+                'data_sha256' => self::digest($data),
             ];
         } catch (\Throwable) {
             // Metadata and client errors may contain private schema details.
             throw WorkspaceDatabaseEnvironment::error('network_integrity_failed');
         }
+    }
+
+    /** Stream sorted, fixed-width hexadecimal hashes; preserve multiplicity. */
+    private static function streamDigest(string $statement, string $count, callable $stream): string
+    {
+        $hash = hash_init('sha256');
+        $pending = '';
+        $previous = null;
+        $seen = 0;
+        $consume = static function (string $chunk) use (&$pending, &$previous, &$seen, $hash): void {
+            $pending .= $chunk;
+            while (($end = strpos($pending, "\n")) !== false) {
+                $line = rtrim(substr($pending, 0, $end), "\r");
+                $pending = substr($pending, $end + 1);
+                if (!preg_match('/^[a-f0-9]{64}$/D', $line) || ($previous !== null && strcmp($previous, $line) > 0)) {
+                    throw new \RuntimeException();
+                }
+                hash_update($hash, $line."\n");
+                $previous = $line;
+                ++$seen;
+            }
+            if (strlen($pending) > 65) {
+                throw new \RuntimeException();
+            }
+        };
+        $stream($statement, $consume);
+        if ($pending !== '' || (string) $seen !== $count) {
+            throw new \RuntimeException();
+        }
+        return hash_final($hash);
     }
 
     /** @return list<array> */
@@ -100,7 +156,7 @@ final class WorkspaceNetworkIntegrity
 
     public static function assertMatches(array $expected, array $actual): void
     {
-        if (!isset($expected['catalog_sha256'], $expected['rows_sha256']) || $expected !== $actual) {
+        if (!isset($expected['catalog_sha256'], $expected['rows_sha256'], $expected['data_sha256']) || $expected !== $actual) {
             throw WorkspaceDatabaseEnvironment::error('network_integrity_mismatch');
         }
     }

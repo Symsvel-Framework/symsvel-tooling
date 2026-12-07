@@ -111,3 +111,7 @@ EN (lot 3c.1, draft): development SQLite restoration now requires integrity_chec
 FR (lot 3c.2a, draft) : les restaurations réseau de développement comparent l'inventaire visible des tables et colonnes et la cardinalité exacte des tables ordinaires, avant/après capture et après restauration. Les empreintes sont conservées dans le journal. Ce contrôle ne prouve pas l'égalité des valeurs à cardinalité constante ni de tous les objets SQL. Mesures et qualification complémentaires requises.
 
 EN (lot 3c.2a, draft): development network restores compare visible table/column inventory and exact ordinary-table cardinality before/after capture and after restore. Digests are retained in the journal. This does not prove equal values at unchanged cardinality or equality of every SQL object. Further qualification and measurement required.
+
+FR (lot 3c.2b, draft) : troisième empreinte réseau calculée sur les SHA-256 natifs des lignes, triés et agrégés en flux ; doublons conservés et aucune clé primaire requise. Elle détecte les changements de valeurs dans la sérialisation native même à cardinalité constante. Les types spécialisés et objets hors tables ne sont pas intégralement certifiés. Mesures requises.
+
+EN (lot 3c.2b, draft): third network digest aggregates sorted native SHA-256 row hashes in a stream; duplicates retained and no primary key required. Detects native serialized value changes even at unchanged cardinality. Specialized types and non-table objects are not fully certified. Measurement required.

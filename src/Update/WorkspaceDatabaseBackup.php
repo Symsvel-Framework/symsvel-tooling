@@ -101,7 +101,7 @@ final class WorkspaceDatabaseBackup
             }
             WorkspaceSqlIdentity::assertMatches($identity, $this->readIdentity($parts, $driver) ?? []);
             $integrity = $checkpoint['integrity'] ?? null;
-            if (!is_array($integrity) || !isset($integrity['catalog_sha256'], $integrity['rows_sha256'])) {
+            if (!is_array($integrity) || !isset($integrity['catalog_sha256'], $integrity['rows_sha256'], $integrity['data_sha256'])) {
                 throw WorkspaceDatabaseEnvironment::error('network_integrity_failed');
             }
         }
@@ -185,7 +185,7 @@ final class WorkspaceDatabaseBackup
         }
     }
 
-    /** @return array{catalog_sha256:string,rows_sha256:string} */
+    /** @return array{catalog_sha256:string,rows_sha256:string,data_sha256:string} */
     private function networkIntegrity(array $parts, string $driver): array
     {
         if ($driver === 'postgresql') {
@@ -196,7 +196,7 @@ final class WorkspaceDatabaseBackup
         } else {
             [$connection, $environment, $database] = $this->mysqlConnection($parts);
             $arguments = ['mysql', ...WorkspaceSqlClientRouting::mysqlClientOptions('mysql'),
-                '--batch', '--raw', '--skip-column-names', ...$connection, '--database='.$database];
+                '--batch', '--raw', '--skip-column-names', '--quick', ...$connection, '--database='.$database];
             $option = '--execute=';
         }
         return WorkspaceNetworkIntegrity::fingerprint($driver, static function (string $sql) use ($arguments, $environment, $option): string {
@@ -207,6 +207,32 @@ final class WorkspaceDatabaseBackup
                 throw WorkspaceDatabaseEnvironment::error('network_integrity_failed');
             }
             return $process->getOutput();
+        }, static function (string $sql, callable $consume) use ($arguments, $environment, $option): void {
+            $process = new Process([...$arguments, $option.$sql], null, $environment);
+            $process->setTimeout(900);
+            $process->disableOutput();
+            try {
+                // Do not throw from a Process pipe callback: drain the child
+                // normally even if a malformed digest was detected.
+                $invalid = false;
+                $process->run(static function (string $type, string $chunk) use ($consume, &$invalid): bool {
+                    if ($type === Process::OUT && !$invalid) {
+                        try {
+                            $consume($chunk);
+                        } catch (\Throwable) {
+                            $invalid = true;
+                        }
+                    }
+                    return true;
+                });
+                if ($invalid || !$process->isSuccessful()) {
+                    throw WorkspaceDatabaseEnvironment::error('network_integrity_failed');
+                }
+            } finally {
+                if ($process->isRunning()) {
+                    $process->stop();
+                }
+            }
         });
     }
 
