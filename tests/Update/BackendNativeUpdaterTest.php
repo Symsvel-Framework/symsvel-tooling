@@ -338,7 +338,21 @@ final class BackendNativeUpdaterTest extends TestCase
                 $module = ['name'=>'symsvel-framework/module-editorial','version'=>'dev-dev','source'=>['reference'=>str_repeat('a',40)]];
                 $packages = json_encode(['packages'=>[$module]], JSON_THROW_ON_ERROR);
                 file_put_contents($this->backend.'/composer.lock',$packages);
-                file_put_contents($this->backend.'/vendor/composer/installed.json',$packages);
+                // Simulate the installed package, not just Composer metadata.
+                // The real registry must still validate its vendor location and manifest.
+                $directory = $this->backend.'/vendor/symsvel-framework/module-editorial';
+                mkdir($directory.'/back', 0700, true);
+                mkdir($directory.'/docs/dev', 0700, true);
+                file_put_contents($directory.'/composer.json', json_encode([
+                    'name'=>'symsvel-framework/module-editorial','type'=>'library',
+                ], JSON_THROW_ON_ERROR));
+                file_put_contents($directory.'/module.json', json_encode([
+                    'schema'=>1,'name'=>'Editorial',
+                    'components'=>['back'=>'back'],'documentation'=>['dev'=>'docs/dev'],
+                    'dependencies'=>[],'extensions'=>[],'tables'=>[],
+                ], JSON_THROW_ON_ERROR));
+                $module['install-path'] = '../symsvel-framework/module-editorial';
+                file_put_contents($this->backend.'/vendor/composer/installed.json',json_encode(['packages'=>[$module]],JSON_THROW_ON_ERROR));
             }
         });
         $this->updater($runner)->update($this->backend);
@@ -346,6 +360,10 @@ final class BackendNativeUpdaterTest extends TestCase
         self::assertSame('dev-dev',$root['require']['symsvel-framework/module-demo']);
         self::assertSame('dev-dev',$root['require']['symsvel-framework/module-editorial']);
         self::assertArrayNotHasKey('symsvel-framework/module-users',$root['require']);
+        $installed = (new \SymSvel\Tooling\Module\ComposerModuleRegistry())->discover($this->backend);
+        self::assertSame(['editorial'],array_keys($installed));
+        self::assertSame(realpath($this->backend.'/vendor/symsvel-framework/module-editorial'),$installed['editorial']['path']);
+        self::assertSame('Editorial',$installed['editorial']['manifest']['name']);
         self::assertSame(['config','require','update','audit'], array_column($commands,1));
         self::assertSame([],glob($this->backend.'/.symsvel/transactions/*'));
         self::assertSame(trim($this->git($this->upstream,['rev-parse','HEAD'])),(new ComponentManifest($this->backend))->get('back')['revision']);

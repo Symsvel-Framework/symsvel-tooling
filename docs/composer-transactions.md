@@ -240,3 +240,7 @@ EN: when the native Back plan is applied (targeted Back or full update), NativeM
 FR : un test supplémentaire exécute les vrais processus Composer hors réseau avec deux packages path locaux (versions stable 1.0.0 et dev-dev), vérifie que require --no-update ne modifie ni lock ni vendor ni scripts, puis qualifie les métadonnées après update et l'idempotence. Il ne remplace pas le test du graphe officiel ni le CT. 
 
 EN: an additional test executes real offline Composer processes with two local path packages (stable 1.0.0 and dev-dev), verifies require --no-update changes neither lock, vendor nor scripts, then checks post-update metadata and idempotence. It does not replace official graph qualification or CT.
+
+FR : la fixture de l'adoption transactionnelle simule aussi l'installation physique du package (entrée vendor, manifeste v1, scopes back et docs/dev et install-path Composer). Le registre natif et la découverte des migrations restent réels : la seule présence dans installed.json ne vaut pas installation valide. Le test vérifie explicitement la découverte du module adopté. Aucun assouplissement du registre.
+
+EN: the transactional adoption fixture also simulates physical package installation (vendor entry, v1 manifest, back and docs/dev scopes and Composer install-path). Native registry and migration discovery remain real: installed.json alone does not establish a valid installation. The test explicitly checks discovery of the adopted module. No registry guard is relaxed.
