@@ -52,6 +52,8 @@ return [
     'repository_incompatible' => 'Incompatible existing Composer repository: %repository%',
     'native_manifest_untrusted' => 'Native module manifest missing or untrusted.',
     'native_removal_refused' => 'Required native module cannot be removed: %package%',
+    'native_adoption_dev_conflict' => 'Native module already exists as a development-only requirement: %package%',
+    'native_adoption_unresolved' => 'Required native module was not resolved and installed on the project channel: %package%',
     'removal_checkpoint_required' => 'Removal with migrations is forbidden without a database checkpoint.',
     'shared_migration' => 'Shared Doctrine migration: partial removal forbidden.',
     'doctrine_version_invalid' => 'Invalid Doctrine version: %version%',

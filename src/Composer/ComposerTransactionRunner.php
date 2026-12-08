@@ -244,6 +244,15 @@ final class ComposerTransactionRunner
                 }
                 $removedVersions = $this->removeModuleMigrations($backend, $arguments, $databaseUrl, $progress, $databaseProcessEnv);
             }
+            // Adopt new mandatory modules only for a native Back update, under
+            // the existing checkpoint. No child transaction and no early scripts.
+            $nativeUpdate = $backUpdate === null ? null : NativeModuleUpdate::prepare($backend);
+            $newNative = $nativeUpdate?->arguments() ?? [];
+            if ($newNative !== []) {
+                $require = ['require', ...$newNative];
+                $this->prepareDevelopmentModuleRepositories($backend, $require, $progress, $databaseProcessEnv);
+                $this->execute(['composer', ...$require, '--no-update', '--no-scripts', '--no-interaction'], $backend, $progress, $databaseProcessEnv);
+            }
             $this->prepareDevelopmentModuleRepositories($backend, $arguments, $progress, $databaseProcessEnv);
             // Composer's post-update scripts run cache:clear before the application's
             // legacy module-sync hook. Defer them until ownership is refreshed.
@@ -253,6 +262,7 @@ final class ComposerTransactionRunner
             // Verify resolved optional packages and native preservation before
             // any application post-update script or Symfony module sync.
             $optionalGuard?->after();
+            $nativeUpdate?->assertInstalled();
             if ($deferScripts) {
                 (new ComposerInterfaceHookPublisher())->publish($backend);
                 // Pure PHP metadata writers: never boot Symfony with stale module paths.
