@@ -52,6 +52,8 @@ return [
     'repository_incompatible' => 'Dépôt Composer existant incompatible : %repository%',
     'native_manifest_untrusted' => 'Manifeste des modules natifs absent ou non fiable.',
     'native_removal_refused' => 'Un module natif obligatoire ne peut pas être supprimé : %package%',
+    'native_adoption_dev_conflict' => 'Le module natif existe déjà comme dépendance de développement uniquement : %package%',
+    'native_adoption_unresolved' => 'Le module natif obligatoire n’a pas été résolu et installé sur le canal du projet : %package%',
     'removal_checkpoint_required' => 'Suppression avec migrations interdite sans checkpoint BDD.',
     'shared_migration' => 'Migration Doctrine partagée : suppression partielle interdite.',
     'doctrine_version_invalid' => 'Version Doctrine invalide : %version%',
