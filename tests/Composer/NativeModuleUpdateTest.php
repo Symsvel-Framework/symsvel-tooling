@@ -65,6 +65,55 @@ final class NativeModuleUpdateTest extends TestCase
         }
     }
 
+    public function testActualComposerAdoptsStableAndDevPackagesWithoutEarlyScripts(): void
+    {
+        $probe = new \Symfony\Component\Process\Process(['composer','--version']);
+        $probe->run();
+        if (!$probe->isSuccessful()) {
+            self::markTestSkipped('Composer executable unavailable.');
+        }
+        foreach ([ProjectChannel::STABLE=>'1.0.0', ProjectChannel::DEV=>'dev-dev'] as $channel=>$version) {
+            $workspace = $this->root.'/'.$channel;
+            $backend = $workspace.'/backend';
+            $module = $workspace.'/module';
+            mkdir($backend.'/config',0700,true);
+            mkdir($module,0700,true);
+            ProjectChannel::write($backend,$channel);
+            file_put_contents($backend.'/config/symsvel-native-modules.json',json_encode([
+                'schema'=>1,'modules'=>['symsvel-framework/module-editorial'],'components'=>[],
+            ],JSON_THROW_ON_ERROR));
+            file_put_contents($module.'/composer.json',json_encode([
+                'name'=>'symsvel-framework/module-editorial','type'=>'library','version'=>$version,
+            ],JSON_THROW_ON_ERROR));
+            file_put_contents($backend.'/composer.json',json_encode([
+                'name'=>'symsvel-test/native-adoption',
+                'repositories'=>[
+                    ['type'=>'path','url'=>'../module','options'=>['symlink'=>false]],
+                    ['packagist.org'=>false],
+                ],
+                'config'=>['allow-plugins'=>false],
+                'scripts'=>['post-update-cmd'=>['@php -r "file_put_contents(\'early-script\', \'ran\');"']],
+            ],JSON_THROW_ON_ERROR));
+            $run = static function (array $command) use ($backend): void {
+                $process = new \Symfony\Component\Process\Process($command,$backend,['COMPOSER_DISABLE_NETWORK'=>'1']);
+                $process->setTimeout(120);
+                $process->mustRun();
+            };
+            $run(['composer','update','--no-scripts','--no-plugins','--no-interaction']);
+            $before = file_get_contents($backend.'/composer.lock');
+            $plan = NativeModuleUpdate::prepare($backend);
+            $run(['composer','require',...$plan->arguments(),'--no-update','--no-scripts','--no-interaction']);
+            self::assertSame($before,file_get_contents($backend.'/composer.lock'));
+            self::assertDirectoryDoesNotExist($backend.'/vendor/symsvel-framework/module-editorial');
+            self::assertFileDoesNotExist($backend.'/early-script');
+            $run(['composer','update','--no-scripts','--no-interaction']);
+            $plan->assertInstalled();
+            self::assertDirectoryExists($backend.'/vendor/symsvel-framework/module-editorial');
+            self::assertFileDoesNotExist($backend.'/early-script');
+            self::assertSame([],NativeModuleUpdate::prepare($backend)->arguments());
+        }
+    }
+
     public function testInvalidPackageInInactiveScopeIsRejected(): void
     {
         ProjectChannel::write($this->backend,ProjectChannel::STABLE);
