@@ -20,11 +20,11 @@ final class ComponentManifest
             return null;
         }
         if (!is_array($entry) || !is_string($entry['revision'] ?? null) || !is_array($entry['files'] ?? null)) {
-            throw new \RuntimeException('Invalid component manifest: '.$component);
+            throw WorkspaceDiagnostic::error('component_manifest_invalid', ['%component%'=>$component]);
         }
         foreach ($entry['files'] as $path => $hash) {
             if (!is_string($path) || !$this->safeRelativePath($path) || !is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
-                throw new \RuntimeException('Invalid native fingerprint: '.$component);
+                throw WorkspaceDiagnostic::error('native_fingerprint_invalid', ['%component%'=>$component]);
             }
         }
         return $entry;
@@ -34,36 +34,36 @@ final class ComponentManifest
     public function set(string $component, string $revision, array $files, ?string $nativeComposer = null): void
     {
         if (!in_array($component, ['back', 'bo', 'app', 'front'], true)) {
-            throw new \InvalidArgumentException('Unknown component.');
+            throw WorkspaceDiagnostic::argument('component_unknown');
         }
         foreach ($files as $path => $hash) {
             if (!is_string($path) || !$this->safeRelativePath($path) || !is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D', $hash)) {
-                throw new \InvalidArgumentException('Invalid native fingerprint: '.$component);
+                throw WorkspaceDiagnostic::argument('native_fingerprint_invalid', ['%component%'=>$component]);
             }
         }
         $all = $this->read();
         $all[$component] = ['revision' => $revision, 'files' => $files];
         if ($component === 'back') {
             if ($nativeComposer === null || !json_decode($nativeComposer, false, 512, JSON_THROW_ON_ERROR) instanceof \stdClass) {
-                throw new \InvalidArgumentException('Native Back Composer reference required.');
+                throw WorkspaceDiagnostic::argument('back_reference_required');
             }
             $all[$component]['composer'] = $nativeComposer;
         }
         $directory = $this->backend.'/.symsvel';
         if (is_link($directory) || (is_dir($directory) === false && !mkdir($directory, 0700, true))) {
-            throw new \RuntimeException('Manifest directory inaccessible.');
+            throw WorkspaceDiagnostic::error('manifest_directory');
         }
         $file = $directory.'/components.json';
         if (is_link($file)) {
-            throw new \RuntimeException('Symlinked manifest refused.');
+            throw WorkspaceDiagnostic::error('manifest_symlink');
         }
         $temp = tempnam($directory, '.components-');
         if ($temp === false) {
-            throw new \RuntimeException('Unable to prepare manifest.');
+            throw WorkspaceDiagnostic::error('manifest_prepare');
         }
         try {
             if (file_put_contents($temp, json_encode($all, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)) === false || !rename($temp, $file)) {
-                throw new \RuntimeException('Unable to write manifest.');
+                throw WorkspaceDiagnostic::error('manifest_write');
             }
         } finally {
             if (is_file($temp)) {
@@ -91,18 +91,18 @@ final class ComponentManifest
     {
         $directory = $this->backend.'/.symsvel';
         if (is_link($directory) || (file_exists($directory) && !is_dir($directory))) {
-            throw new \RuntimeException('Untrusted manifest directory.');
+            throw WorkspaceDiagnostic::error('manifest_directory_untrusted');
         }
         $file = $directory.'/components.json';
         if (is_link($file)) {
-            throw new \RuntimeException('Symlinked manifest refused.');
+            throw WorkspaceDiagnostic::error('manifest_symlink');
         }
         if (!is_file($file)) {
             return [];
         }
         $data = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data) || array_is_list($data) && $data !== []) {
-            throw new \RuntimeException('Invalid components manifest.');
+            throw WorkspaceDiagnostic::error('components_manifest_invalid');
         }
         return $data;
     }

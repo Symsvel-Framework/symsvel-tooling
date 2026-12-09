@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SymSvel\Tooling\Command;
 
+use SymSvel\Tooling\Update\WorkspaceDiagnostic;
+
 use SymSvel\Tooling\Update\BackendNativeUpdater;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -50,7 +52,7 @@ final class SymSvelUpdateCommand extends Command
         } catch (\Throwable $exception) {
             $io->error($this->message('failure'));
             // Existing technical diagnostics and subprocess logs are preserved.
-            $output->writeln(OutputFormatter::escape($exception->getMessage()));
+            $output->writeln(OutputFormatter::escape(WorkspaceDiagnostic::format($exception)));
             return Command::FAILURE;
         }
         $io->success($this->message('success', ['%seconds%' => sprintf('%.1f', microtime(true) - $started)]));

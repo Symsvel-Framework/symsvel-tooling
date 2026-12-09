@@ -45,6 +45,7 @@ final class ComposerTransactionRunnerTest extends TestCase
         }
         @rmdir($this->backend);
         @unlink(dirname($this->backend).'/.symsvel/setup.json');
+        @unlink(dirname($this->backend).'/.symsvel/development-transaction.lock');
         @rmdir(dirname($this->backend).'/.symsvel');
         @rmdir(dirname($this->backend));
     }
@@ -733,8 +734,9 @@ final class ComposerTransactionRunnerTest extends TestCase
         file_put_contents($receiptPath, $receiptBefore);
         try {
             $sql("DROP TABLE IF EXISTS symsvel_partial_created; DROP TABLE IF EXISTS symsvel_partial_original; CREATE TABLE symsvel_partial_original (id INTEGER PRIMARY KEY, value TEXT); INSERT INTO symsvel_partial_original VALUES (1, 'before');");
-            $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $backend) use ($sql, $receiptPath): void {
+            $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $backend, ?callable $progress, array $environment) use ($sql, $receiptPath, $url): void {
                 self::assertSame(['composer', 'update', 'existing'], $command);
+                self::assertSame(['APP_ENV' => 'dev', 'DATABASE_URL' => $url], $environment);
                 file_put_contents($backend.'/composer.lock', '{"mutated":true}');
                 $sql("UPDATE symsvel_partial_original SET value='after'; CREATE TABLE symsvel_partial_created (id INTEGER); INSERT INTO symsvel_partial_created VALUES (7);");
                 file_put_contents($receiptPath, '{"schema":1,"entries":{"new":true}}');
@@ -834,22 +836,8 @@ final class ComposerTransactionRunnerTest extends TestCase
             self::assertStringContainsString('dependencies restored', $error->getMessage());
             self::assertFileDoesNotExist($bo.'/generated.js');
         } finally {
-            foreach (glob($backend.'/.symsvel/transactions/*/*') ?: [] as $file) {
-                @unlink($file);
-            }
-            foreach (glob($backend.'/.symsvel/transactions/*') ?: [] as $dir) {
-                @rmdir($dir);
-            }
-            @rmdir($backend.'/.symsvel/transactions');
-            @unlink($backend.'/.symsvel/cleanup-pending.json');
-            @unlink($backend.'/.symsvel/cleanup.lock');
-            @rmdir($backend.'/.symsvel');
-            @unlink($bo.'/generated.js');
-            unlink($backend.'/composer.json');
-            unlink($backend.'/composer.lock');
-            rmdir($backend);
-            rmdir($bo);
-            rmdir($workspace);
+            // Remove only this disposable fixture, including its permanent transaction lock.
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($workspace);
         }
     }
 
@@ -879,21 +867,8 @@ final class ComposerTransactionRunnerTest extends TestCase
             self::assertSame('original', file_get_contents($bo.'/existing.js'));
             self::assertSame('keep me', file_get_contents($bo.'/deleted.js'));
         } finally {
-            foreach (glob($backend.'/.symsvel/transactions/*/*') ?: [] as $file) {
-                @unlink($file);
-            }
-            foreach (glob($backend.'/.symsvel/transactions/*') ?: [] as $dir) {
-                @rmdir($dir);
-            }
-            @rmdir($backend.'/.symsvel/transactions');
-            @rmdir($backend.'/.symsvel');
-            @unlink($bo.'/existing.js');
-            @unlink($bo.'/deleted.js');
-            @unlink($backend.'/composer.json');
-            @unlink($backend.'/composer.lock');
-            @rmdir($backend);
-            @rmdir($bo);
-            @rmdir($workspace);
+            // Remove only this disposable fixture, including its permanent transaction lock.
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($workspace);
         }
     }
 
@@ -1084,6 +1059,50 @@ final class ComposerTransactionRunnerTest extends TestCase
             @unlink($workspace.'/dev-doc/mkdocs.yml');
             @rmdir($workspace.'/dev-doc/docs');
             @rmdir($workspace.'/dev-doc');
+        }
+    }
+
+    public function testUnsupportedEffectiveDatabaseOptionRefusesBeforeCheckpointOrComposer(): void
+    {
+        file_put_contents($this->backend.'/.env', "APP_ENV=dev\nDATABASE_URL=\"sqlite:///example\"\n");
+        file_put_contents($this->backend.'/.env.local', "DATABASE_URL=\"postgresql://localhost/first\"\n");
+        file_put_contents($this->backend.'/.env.dev.local', "DATABASE_URL=\"postgresql://user@localhost/second?dbname=other\"\n");
+        $runner = new ComposerTransactionRunner(commandRunner: static function (): void {
+            self::fail('Composer must not start with a mismatched checkpoint.');
+        });
+        try {
+            $runner->run($this->backend, ['update', 'existing']);
+            self::fail('Mismatch accepted.');
+        } catch (\RuntimeException $error) {
+            self::assertStringNotContainsString('postgresql://', $error->getMessage());
+            self::assertDirectoryDoesNotExist($this->backend.'/.symsvel/transactions');
+            self::assertSame('{"packages":[{"name":"existing"}]}', file_get_contents($this->backend.'/composer.lock'));
+        } finally {
+            unlink($this->backend.'/.env');
+            unlink($this->backend.'/.env.local');
+            unlink($this->backend.'/.env.dev.local');
+        }
+    }
+
+    public function testNewRuntimeOnlyComponentCannotBeReportedAsRestored(): void
+    {
+        $workspace = dirname($this->backend);
+        $app = $workspace.'/app';
+        $runner = new ComposerTransactionRunner(commandRunner: static function () use ($app): void {
+            mkdir($app.'/build', 0700, true);
+            file_put_contents($app.'/build/index.html', 'unowned generated file');
+            throw new \RuntimeException('late fixture failure');
+        });
+        try {
+            $runner->run($this->backend, ['update', 'existing']);
+            self::fail('Unexpected component root was certified as restored.');
+        } catch (\SymSvel\Tooling\Update\WorkspaceRecoveryRequired $error) {
+            self::assertStringContainsString('Component roots differ', $error->getMessage());
+            self::assertNotNull(\SymSvel\Tooling\Update\WorkspaceTransactionLock::interruptedTransaction($this->backend));
+            self::assertSame('unowned generated file', file_get_contents($app.'/build/index.html'));
+            self::assertCount(1, glob($this->backend.'/.symsvel/transactions/*'));
+        } finally {
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($app);
         }
     }
 

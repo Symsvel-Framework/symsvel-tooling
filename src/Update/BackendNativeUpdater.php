@@ -22,15 +22,15 @@ final class BackendNativeUpdater
         $backend = $this->backend($backend);
         $manifest = new ComponentManifest($backend);
         if ($manifest->get('back') !== null) {
-            throw new \RuntimeException('Native Back provenance already recorded.');
+            throw WorkspaceDiagnostic::error('back_recorded');
         }
         if (!is_dir($backend.'/.git') || is_link($backend.'/.git')
             || realpath(trim($this->git($backend, ['rev-parse', '--show-toplevel']))) !== $backend) {
-            throw new \RuntimeException('Back source checkout missing: Composer must retain native Git metadata.');
+            throw WorkspaceDiagnostic::error('back_checkout_missing');
         }
         $origin = trim($this->git($backend, ['remote', 'get-url', 'origin']));
         if (!preg_match('~^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)Symsvel-Framework/symsvel-back(?:\.git)?$~iD', $origin)) {
-            throw new \RuntimeException('Unofficial Back provenance.');
+            throw WorkspaceDiagnostic::error('back_origin_unofficial');
         }
         $revision = trim($this->git($backend, ['rev-parse', 'HEAD']));
         $manifest->set('back', $revision, $this->nativeFiles($backend), $this->git($backend, ['show', 'HEAD:composer.json']));
@@ -54,6 +54,13 @@ final class BackendNativeUpdater
     private function run(string $backend, ?callable $progress, bool $workspace): void
     {
         $backend = $this->backend($backend);
+        WorkspaceTransactionLock::run($backend, function (WorkspaceTransactionLock $lock) use ($backend, $progress, $workspace): void {
+            $this->runLocked($backend, $progress, $workspace, $lock);
+        });
+    }
+
+    private function runLocked(string $backend, ?callable $progress, bool $workspace, WorkspaceTransactionLock $lock): void
+    {
         if ($workspace) {
             $dotenv = new \Symfony\Component\Dotenv\Dotenv();
             $values = [];
@@ -65,20 +72,20 @@ final class BackendNativeUpdater
             }
             $environment = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: ($values['APP_ENV'] ?? 'dev'));
             if ($environment === 'prod' || ($values['APP_ENV'] ?? null) === 'prod') {
-                throw new \RuntimeException('Updates forbidden in production.');
+                throw WorkspaceDiagnostic::error('production_refused');
             }
         }
         $temporary = sys_get_temp_dir().'/symsvel-back-'.bin2hex(random_bytes(16));
         if (!mkdir($temporary, 0700)) {
-            throw new \RuntimeException('Upstream Back directory unavailable.');
+            throw WorkspaceDiagnostic::error('upstream_back_unavailable');
         }
         try {
             $back = $this->prepare($backend, $temporary.'/upstream-back');
             if (!$workspace) {
                 if ($back !== null) {
-                    $this->transactions->run($backend, ['update', '--minimal-changes', '--no-interaction'], $progress, backUpdate: $back);
+                    $this->transactions->run($backend, ['update', '--minimal-changes', '--no-interaction'], $progress, backUpdate: $back, lock: $lock);
                 } elseif ($progress !== null) {
-                    $progress('Back is already up to date.'.PHP_EOL);
+                    $progress(WorkspaceDiagnostic::message('back_up_to_date').PHP_EOL);
                 }
                 return;
             }
@@ -88,7 +95,7 @@ final class BackendNativeUpdater
             $interfaces = (new WorkspaceNativePreparation(new ComponentNativePreparation($this->source)))
                 ->prepare($backend, $temporary);
             $this->transactions->run($backend, ['update', '--no-interaction'], $progress,
-                backUpdate: $back, interfaceUpdates: $interfaces);
+                backUpdate: $back, interfaceUpdates: $interfaces, lock: $lock);
         } finally {
             NativeTreeRemoval::remove($temporary);
         }
@@ -100,7 +107,7 @@ final class BackendNativeUpdater
         $channel = ProjectChannel::read($backend);
         $baseline = (new ComponentManifest($backend))->get('back');
         if ($baseline === null || !is_string($baseline['composer'] ?? null)) {
-            throw new \RuntimeException('Native Back provenance missing: automatic update refused.');
+            throw WorkspaceDiagnostic::error('back_provenance_missing');
         }
         // Older manifests tracked .env as a native file. Flex and the project
         // own it after creation; drop only that legacy entry from the plan,
@@ -108,7 +115,7 @@ final class BackendNativeUpdater
         unset($baseline['files']['.env']);
         foreach (array_keys($baseline['files']) as $path) {
             if (!$this->managed($path)) {
-                throw new \RuntimeException('Protected Back path in provenance: '.$path);
+                throw WorkspaceDiagnostic::error('back_protected_path', ['%path%'=>$path]);
             }
         }
         $revision = $this->source->fetch('back', $upstream, $channel);
@@ -121,16 +128,16 @@ final class BackendNativeUpdater
             $target = $backend.'/'.$path;
             for ($parent = dirname($target); $parent !== $backend; $parent = dirname($parent)) {
                 if (is_link($parent) || is_file($parent)) {
-                    throw new \RuntimeException('Untrusted Back path: '.$path);
+                    throw WorkspaceDiagnostic::error('back_untrusted_path', ['%path%'=>$path]);
                 }
             }
             if (is_link($target) || (file_exists($target) && !is_file($target))) {
-                throw new \RuntimeException('Untrusted Back file: '.$path);
+                throw WorkspaceDiagnostic::error('back_untrusted_file', ['%path%'=>$path]);
             }
             if (is_file($target)) {
                 $hash = hash_file('sha256', $target);
                 if ($hash === false) {
-                    throw new \RuntimeException('Unable to compute local fingerprint: '.$path);
+                    throw WorkspaceDiagnostic::error('fingerprint_failed', ['%path%'=>$path]);
                 }
                 $local[$path] = $hash;
             }
@@ -140,7 +147,7 @@ final class BackendNativeUpdater
         $preflight->assertSafe($plan);
         $composerPath = $backend.'/composer.json';
         if (is_link($composerPath) || !is_file($composerPath)) {
-            throw new \RuntimeException('Untrusted local composer.json.');
+            throw WorkspaceDiagnostic::error('composer_local_untrusted');
         }
         $current = (string) file_get_contents($composerPath);
         $nativeComposer = $this->git($upstream, ['show', 'HEAD:composer.json']);
@@ -151,11 +158,11 @@ final class BackendNativeUpdater
     private function backend(string $backend): string
     {
         if (is_link($backend)) {
-            throw new \RuntimeException('Symlinked backend refused.');
+            throw WorkspaceDiagnostic::error('backend_symlink');
         }
-        $backend = realpath($backend) ?: throw new \RuntimeException('Backend not found.');
+        $backend = realpath($backend) ?: throw WorkspaceDiagnostic::error('backend_missing');
         if (basename($backend) !== 'backend' || !is_file($backend.'/composer.json') || is_link($backend.'/composer.json')) {
-            throw new \RuntimeException('Invalid backend layout.');
+            throw WorkspaceDiagnostic::error('backend_layout');
         }
         return $backend;
     }
@@ -169,14 +176,14 @@ final class BackendNativeUpdater
                 continue;
             }
             if (!preg_match('/^([0-9]+) blob [a-f0-9]+\t(.+)$/sD', $entry, $parts)) {
-                throw new \RuntimeException('Unsupported native Back Git entry.');
+                throw WorkspaceDiagnostic::error('back_git_entry');
             }
             $path = $parts[2];
             if (!$this->managed($path)) {
                 continue;
             }
             if (!in_array($parts[1], ['100644', '100755'], true)) {
-                throw new \RuntimeException('Non-regular native Back Git file: '.$path);
+                throw WorkspaceDiagnostic::error('back_git_nonregular', ['%path%'=>$path]);
             }
             $result[$path] = hash('sha256', $this->git($checkout, ['show', 'HEAD:'.$path]));
         }

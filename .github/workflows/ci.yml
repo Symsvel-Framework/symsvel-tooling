@@ -121,6 +121,22 @@ jobs:
           mysql --host=127.0.0.1 --port=3307 --protocol=tcp --user=root --password="$SYMSVEL_CI_POSTGRES_PASSWORD" --execute='SELECT 1' symsvel_rollback_ci
           vendor/bin/phpunit --display-warnings --display-skipped --fail-on-warning
 
+      - name: Measure verified transaction overhead on an isolated large workspace
+        run: |
+          php tests/Fixtures/benchmark-workspace-transaction.php commit
+          php tests/Fixtures/benchmark-workspace-transaction.php rollback
+
+      - name: Qualify transaction interruption with a surviving descendant
+        run: php tests/Fixtures/qualify-transaction-descendant.php
+
+      - name: Interrupt a native SQLite restore after a target write
+        run: php tests/Fixtures/qualify-sqlite-restore-crash.php
+
+      - name: Measure strict network SQL checkpoint and verification overhead
+        env:
+          SYMSVEL_CI_POSTGRES_PASSWORD: symsvel_ci_only
+        run: php tests/Fixtures/benchmark-network-checkpoints.php
+
       - name: Qualify single document writer with distinct Linux accounts
         run: |
           if ! command -v setfacl >/dev/null 2>&1; then
@@ -207,6 +223,8 @@ jobs:
         run: php tests/Fixtures/check-windows-component-install.php "$env:RUNNER_TEMP/symsvel docs"
       - name: Verify Windows source and runtime rollback
         run: php tests/Fixtures/check-windows-transactions.php "$env:RUNNER_TEMP/symsvel docs"
+      - name: Workspace transaction exclusion (Windows)
+        run: php vendor/bin/phpunit tests/Update/WorkspaceTransactionLockTest.php --display-warnings --fail-on-warning
       - name: Rebuild and verify dependency cache
         run: php tests/Fixtures/check-windows-documentation.php "$env:RUNNER_TEMP/symsvel docs"
       - name: Install Chromium
@@ -236,6 +254,8 @@ jobs:
         run: php vendor/bin/phpunit tests/Installation/TechnicalMaintenanceStateTest.php --display-warnings --fail-on-warning
       - name: Verify deferred cleanup on native macOS filesystem
         run: vendor/bin/phpunit tests/Update/WorkspaceCleanupRegistryTest.php --display-warnings --fail-on-warning
+      - name: Workspace transaction exclusion (macOS)
+        run: vendor/bin/phpunit tests/Update/WorkspaceTransactionLockTest.php --display-warnings --fail-on-warning
 
   native-dictionary-parity:
     runs-on: ubuntu-24.04
@@ -312,3 +332,123 @@ jobs:
           npm_config_audit: 'false'
           npm_config_fund: 'false'
         run: php tests/Fixtures/qualify-real-svelte-update.php .qualified-bo .qualified-app .qualified-front .qualified-documents
+
+
+  assembled-recovery:
+    # Cross-repository qualification with the real Back and standalone CLI.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: symsvel_ci
+          POSTGRES_PASSWORD: symsvel_ci_only
+          POSTGRES_DB: symsvel_rollback_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U symsvel_ci -d symsvel_rollback_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: symsvel_ci_only
+          MYSQL_DATABASE: symsvel_rollback_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -psymsvel_ci_only"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: symsvel_ci_only
+          MARIADB_DATABASE: symsvel_rollback_ci
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-back
+          ref: 58ce6c2b63f8dc9ea78612cb0eca42f16a5997aa
+          path: .qualified-recovery-back
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-cli
+          ref: 0f0bec4faafe65df87d659118f5564b1274239b3
+          path: .qualified-recovery-cli
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-core
+          ref: dev
+          path: .qualified-recovery-core
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-settings
+          ref: dev
+          path: .qualified-recovery-settings
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, pdo_pgsql, pdo_mysql, sodium, curl, fileinfo
+          tools: composer:v2
+          coverage: none
+      - name: Install native SQL identity clients
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client default-mysql-client sqlite3
+      - name: Assemble native Back and exercise the real CLI recovery path
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+          SYMSVEL_CI_POSTGRES_PASSWORD: symsvel_ci_only
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE"
+          workspace="$(mktemp -d)"
+          trap 'rm -rf -- "$workspace"' EXIT
+          target="$workspace/backend"
+          mkdir "$target"
+          git -C "$root/.qualified-recovery-back" archive HEAD | tar -x -C "$target"
+          rm -f "$target/composer.lock"
+          php "$root/.qualified-recovery-back/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --prepare bo-only
+          php "$root/.qualified-recovery-back/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$root/.qualified-recovery-core" "$root" "$root/.qualified-recovery-settings"
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          command -v sqlite3
+          composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+          composer --working-dir="$target" audit --locked
+          composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
+          composer --working-dir="$target" dump-autoload --no-interaction
+          test -L "$target/vendor/symsvel-framework/tooling"
+          test "$(realpath "$target/vendor/symsvel-framework/tooling")" = "$root"
+          expected="$(git -C "$root" rev-parse HEAD)"
+          php -r '$lock=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); $packages=array_column(array_merge($lock["packages"],$lock["packages-dev"]),null,"name"); $dist=$packages["symsvel-framework/tooling"]["dist"]??[]; if (($dist["type"]??null)!=="path"||($dist["reference"]??null)!==$argv[2]) throw new RuntimeException("Unexpected Tooling source");' "$target/composer.lock" "$expected"
+          composer --working-dir="$root/.qualified-recovery-cli" install --no-interaction --no-plugins --no-scripts --prefer-dist --no-progress
+          php "$root/tests/Fixtures/qualify-assembled-recovery.php" "$target" "$root/.qualified-recovery-cli/bin/symsvel"
+          cat > "$target/.env.local" <<'ENV'
+          APP_ENV=dev
+          APP_DEBUG=0
+          APP_SECRET=symsvel-recovery-qualification-only
+          DATABASE_URL="sqlite:///%kernel.project_dir%/recovery-qualification.sqlite"
+          SYMSVEL_BO_ORIGIN="https://bo.qualification.test"
+          SYMSVEL_APP_ORIGIN="https://app.qualification.test"
+          SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
+          SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
+          ENV
+          php "$target/scripts/symsvel-module-precache.php"
+          php "$root/.qualified-recovery-back/tests/Fixtures/Deployment/activate-maintenance-assembly.php" "$target"
+          php "$root/tests/Fixtures/qualify-assembled-doctrine.php" "$target"
+          php "$root/tests/Fixtures/qualify-configured-transaction.php" "$target" "$root/.qualified-recovery-cli/bin/symsvel"

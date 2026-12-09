@@ -33,6 +33,7 @@ final class WorkspaceFileSnapshot
         private readonly string $backend,
         private readonly string $snapshot,
         private readonly array $components = [],
+        private readonly array $databaseFiles = [],
     ) {
         foreach ($components as $component) {
             if (!in_array($component, ['backend', 'bo', 'app', 'front'], true)) {
@@ -285,6 +286,9 @@ final class WorkspaceFileSnapshot
         $directory = new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS);
         $filtered = new \RecursiveCallbackFilterIterator($directory, function (\SplFileInfo $entry) use ($root): bool {
             $relative = str_replace(DIRECTORY_SEPARATOR, '/', substr($entry->getPathname(), strlen($root) + 1));
+            if (in_array(str_replace(DIRECTORY_SEPARATOR, '/', $entry->getPathname()), $this->databaseFiles, true)) {
+                return false;
+            }
             if ($root === $this->backend && self::isBackendRuntimePath($relative)) {
                 return false;
             }
@@ -310,6 +314,9 @@ final class WorkspaceFileSnapshot
         $directory = new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS);
         $filtered = new \RecursiveCallbackFilterIterator($directory, function (\SplFileInfo $entry) use ($root): bool {
             $relative = str_replace(DIRECTORY_SEPARATOR, '/', substr($entry->getPathname(), strlen($root) + 1));
+            if (in_array(str_replace(DIRECTORY_SEPARATOR, '/', $entry->getPathname()), $this->databaseFiles, true)) {
+                return false;
+            }
             if ($root === $this->backend && self::isBackendRuntimePath($relative)) {
                 return false;
             }
