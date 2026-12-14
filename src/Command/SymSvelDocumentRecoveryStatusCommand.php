@@ -75,7 +75,11 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
             $avatar = $kind === 'avatar'
                 ? DocumentRecoveryRunner::avatarRecovery($this->connection, $this->provisioner->existingRoot($this->backend, $this->storageRoot))
                 : null;
-            if ($kind === 'content-image') DocumentRecoveryRunner::assertContentsRecoveryAvailable();
+            $contents = null;
+            if ($kind === 'content-image') {
+                DocumentRecoveryRunner::assertContentsRecoveryAvailable();
+                $contents = DocumentRecoveryRunner::contentsRecovery($this->connection, $this->provisioner->existingRoot($this->backend, $this->storageRoot));
+            }
             $repository = new DocumentRepository($this->connection);
             $write($this->messages->message('status_advisory', $locale));
             if (null === $id) {
@@ -86,7 +90,7 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
                     'creation' => $repository->pendingIds($size, $after),
                     'deletion' => $repository->deletionIds($size, $after),
                     'avatar' => $avatar->operationIds($size, $after),
-                    'content-image' => DocumentRecoveryRunner::contentsRecovery($this->connection, $this->storageRoot)->purgeIds($size, $after),
+                    'content-image' => $contents->purgeIds($size, $after),
                 };
                 if ([] === $ids) {
                     $write($this->messages->message('status_empty', $locale));
@@ -116,9 +120,8 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
                 return Command::SUCCESS;
             }
 
-            if ($kind === 'content-image') {
-                $root = $this->provisioner->existingRoot($this->backend, $this->storageRoot);
-                $entry = DocumentRecoveryRunner::contentsRecovery($this->connection, $root)->inspect($id);
+            if ($contents !== null) {
+                $entry = $contents->inspect($id);
                 $intent = $entry['reservation']['deleting_document_id'] ?? null;
                 if ($intent === null) {
                     $write($id.': '.$this->messages->message('status_not_found', $locale));

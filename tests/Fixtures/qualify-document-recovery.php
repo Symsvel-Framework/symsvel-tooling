@@ -354,7 +354,7 @@ try {
     $connection->update('symsvel_content_uploads',['document_id'=>null,'deleting_document_id'=>$document->id],['id'=>$trial]);
     check($status->execute(['kind'=>'content-image','--limit'=>'1','--locale'=>'fr'])===0 && str_contains($status->getDisplay(),$trial),'Contents intent listing failed.');
     check($status->execute(['kind'=>'content-image','id'=>$trial,'--locale'=>'fr'])===0 && str_contains($status->getDisplay(),$document->id),'Contents intent inspection failed.');
-    check($unmounted->execute(['kind'=>'content-image'])===0 && str_contains($unmounted->getDisplay(),$trial),'Offline Contents listing failed.');
+    check($unmounted->execute(['kind'=>'content-image'])===1,'Contents listing accepted missing volume.');
     check($unmounted->execute(['kind'=>'content-image','id'=>$trial])===1,'Contents inspection accepted missing volume.');
     $options = ['action'=>'cleanup-content-image','id'=>$trial,'--writers-stopped'=>true,'--volume-confirmed'=>true,'--http-gate-confirmed'=>true,'--locale'=>'de'];
     check($tester->execute(array_replace($options,['--writers-stopped'=>false]))===1,'Contents recovery accepted running writers.');
