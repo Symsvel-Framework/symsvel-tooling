@@ -31,6 +31,11 @@ final class DocumentRecoveryMessages
     public function errorMessage(\Throwable $error, string $locale): string
     {
         $key = $error->getMessage();
+        if (1 === preg_match('/\Acontents\.documents\.([a-z_]+)\z/D', $key, $matches)) {
+            $name = 'content_image_error_'.$matches[1];
+            $text = $this->message($name, $locale);
+            if ($text !== 'documents.cli.'.$name) return $text;
+        }
         if (1 === preg_match('/\Ausers\.avatar\.([a-z_]+)\z/D', $key, $matches)) {
             $name = 'avatar_error_'.$matches[1];
             $text = $this->message($name, $locale);

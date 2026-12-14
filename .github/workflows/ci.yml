@@ -164,10 +164,17 @@ jobs:
           ref: 3f5f3a79f46b8b5784e905715ee20c82941a3a6b
           path: .symusers-recovery-ci
           persist-credentials: false
-      - name: Qualify real document and avatar recovery orchestration
+      - name: Checkout qualified Contents image recovery source
+        uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-contents
+          ref: beb1d0f713fdec4256c76a3a76def910b62f8e26
+          path: .symcontents-recovery-ci
+          persist-credentials: false
+      - name: Qualify real document, avatar and editorial image recovery orchestration
         run: |
           composer --working-dir=.symdocuments-recovery-ci install --no-interaction --prefer-dist --no-progress
-          php tests/Fixtures/qualify-document-recovery.php .symdocuments-recovery-ci .symusers-recovery-ci
+          php tests/Fixtures/qualify-document-recovery.php .symdocuments-recovery-ci .symusers-recovery-ci .symcontents-recovery-ci
 
   documentation-navigation:
     if: github.event_name != 'schedule'
