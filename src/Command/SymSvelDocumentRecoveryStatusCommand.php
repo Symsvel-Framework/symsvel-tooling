@@ -61,7 +61,7 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
             $id = $input->getArgument('id');
             $limit = $input->getOption('limit');
             $after = $input->getOption('after');
-            if (!in_array($kind, ['creation', 'deletion', 'avatar'], true)
+            if (!in_array($kind, ['creation', 'deletion', 'avatar', 'content-image'], true)
                 || (null !== $id && (null !== $limit || null !== $after || 1 !== preg_match('/\A[0-9a-f]{32}\z/D', $id)))
                 || (null !== $after && 1 !== preg_match('/\A[0-9a-f]{32}\z/D', $after))
                 || (null !== $limit && 1 !== preg_match('/\A(?:[1-9][0-9]{0,2}|1000)\z/D', (string) $limit))) {
@@ -75,6 +75,11 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
             $avatar = $kind === 'avatar'
                 ? DocumentRecoveryRunner::avatarRecovery($this->connection, $this->provisioner->existingRoot($this->backend, $this->storageRoot))
                 : null;
+            $contents = null;
+            if ($kind === 'content-image') {
+                DocumentRecoveryRunner::assertContentsRecoveryAvailable();
+                $contents = DocumentRecoveryRunner::contentsRecovery($this->connection, $this->provisioner->existingRoot($this->backend, $this->storageRoot));
+            }
             $repository = new DocumentRepository($this->connection);
             $write($this->messages->message('status_advisory', $locale));
             if (null === $id) {
@@ -85,6 +90,7 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
                     'creation' => $repository->pendingIds($size, $after),
                     'deletion' => $repository->deletionIds($size, $after),
                     'avatar' => $avatar->operationIds($size, $after),
+                    'content-image' => $contents->purgeIds($size, $after),
                 };
                 if ([] === $ids) {
                     $write($this->messages->message('status_empty', $locale));
@@ -111,6 +117,25 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
                 }
                 $write($this->messages->message('status_'.$entry['status']->value, $locale));
 
+                return Command::SUCCESS;
+            }
+
+            if ($contents !== null) {
+                $entry = $contents->inspect($id);
+                $intent = $entry['reservation']['deleting_document_id'] ?? null;
+                if ($intent === null) {
+                    $write($id.': '.$this->messages->message('status_not_found', $locale));
+                    return Command::SUCCESS;
+                }
+                $write($id.': '.$this->messages->message('content_image_cleanup', $locale));
+                $write($this->messages->message('content_image_document', $locale).': '.$intent);
+                $evidence = $entry['evidence'];
+                if ($evidence !== null) {
+                    if ($evidence['id'] !== $intent) throw new \DomainException('contents.documents.recovery_conflict');
+                    $write($this->messages->message('status_'.$evidence['status']->value, $locale));
+                } else {
+                    $write($this->messages->message('content_image_no_candidate', $locale));
+                }
                 return Command::SUCCESS;
             }
 

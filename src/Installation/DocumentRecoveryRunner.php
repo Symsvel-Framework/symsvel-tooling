@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Installation;
 
 use Doctrine\DBAL\Connection;
+use SymSvel\Module\Contents\Editorial\EditorialDocuments;
+use SymSvel\Module\Contents\Persistence\ContentRepository;
 use SymSvel\Module\Documents\DocumentService;
 use SymSvel\Module\Documents\Storage\StorageUrlResolver;
 use SymSvel\Module\Users\Recovery\UserAvatarRecovery;
@@ -47,7 +49,7 @@ final class DocumentRecoveryRunner
         if (!$volumeConfirmed) {
             throw new \DomainException('documents.recovery.volume_not_confirmed');
         }
-        if (!in_array($action, ['recover-creation', 'discard-missing-creation', 'resume-deletion', 'acknowledge-missing-deletion', 'abandon-avatar', 'cleanup-avatar'], true)
+        if (!in_array($action, ['recover-creation', 'discard-missing-creation', 'resume-deletion', 'acknowledge-missing-deletion', 'abandon-avatar', 'cleanup-avatar', 'cleanup-content-image'], true)
             || 1 !== preg_match('/\A[0-9a-f]{32}\z/D', $id)) {
             throw new \InvalidArgumentException('documents.recovery.invalid_action');
         }
@@ -62,6 +64,8 @@ final class DocumentRecoveryRunner
         if ($avatar && !class_exists(UserAvatarRecovery::class)) {
             throw new \DomainException('users.avatar.module_unavailable');
         }
+        $contents = $action === 'cleanup-content-image';
+        if ($contents) self::assertContentsRecoveryAvailable();
         $canonical = realpath($backend);
         if (false === $canonical || is_link($backend) || !is_dir($canonical) || 'backend' !== basename($canonical)) {
             throw new \RuntimeException('documents.provision.invalid_backend');
@@ -75,9 +79,13 @@ final class DocumentRecoveryRunner
             }
         }
 
-        $this->maintenance->withQuiescedRequests(dirname($canonical), $writersStopped, function () use ($canonical, $configuredRoot, $connection, $action, $id, $avatar, $absenceConfirmed): void {
+        $this->maintenance->withQuiescedRequests(dirname($canonical), $writersStopped, function () use ($canonical, $configuredRoot, $connection, $action, $id, $avatar, $contents, $absenceConfirmed): void {
             // Validate and probe the exact volume only once exclusion is held.
             $root = $this->provisioner->qualifyExisting($canonical, $configuredRoot);
+            if ($contents) {
+                self::contentsRecovery($connection, $root)->resumeImagePurge($id, $absenceConfirmed);
+                return;
+            }
             if ($avatar) {
                 $recovery = self::avatarRecovery($connection, $root);
                 match ($action) {
@@ -94,6 +102,26 @@ final class DocumentRecoveryRunner
                 'acknowledge-missing-deletion' => $recovery->acknowledgeConfirmedMissingDeletion($id),
             };
         }, $timeoutSeconds);
+    }
+
+    /** Refuse old optional module versions rather than calling an absent method. */
+    public static function assertContentsRecoveryAvailable(): void
+    {
+        if (!class_exists(EditorialDocuments::class) || !method_exists(EditorialDocuments::class, 'resumeImagePurge')
+            || !method_exists(EditorialDocuments::class, 'purgeIds')
+            || !class_exists(ContentRepository::class) || !class_exists(DocumentRecovery::class)) {
+            throw new \DomainException('contents.documents.module_unavailable');
+        }
+    }
+
+    /** @internal Compose the existing Contents-owned primitive; no writes here. */
+    public static function contentsRecovery(Connection $connection, string $root): EditorialDocuments
+    {
+        self::assertContentsRecoveryAvailable();
+        $repository = new DocumentRepository($connection);
+        $storage = new LocalStorageOperator($root);
+        $documents = new DocumentService($repository, $storage, new StorageUrlResolver('https://recovery.invalid'));
+        return new EditorialDocuments($connection, new ContentRepository($connection), $documents, new DocumentRecovery($repository, $storage));
     }
 
     /** @internal Compose the optional Users-owned primitive; no writes here. */
