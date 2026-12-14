@@ -168,7 +168,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: Symsvel-Framework/symsvel-module-contents
-          ref: beb1d0f713fdec4256c76a3a76def910b62f8e26
+          ref: 167c82421f81c570140c619425c901c4047d17f4
           path: .symcontents-recovery-ci
           persist-credentials: false
       - name: Qualify real document, avatar and editorial image recovery orchestration
