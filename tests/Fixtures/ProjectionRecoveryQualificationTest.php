@@ -41,6 +41,7 @@ use SymSvel\Module\Settings\Service\SettingRegistry;
 use SymSvel\Module\Settings\Service\SettingSecretCipher;
 use SymSvel\Tooling\Command\SymSvelDocumentRecoveryCommand;
 use SymSvel\Tooling\Command\SymSvelDocumentRecoveryStatusCommand;
+use SymSvel\Tooling\Command\SymSvelProjectionVerifyCommand;
 use SymSvel\Tooling\Installation\DocumentRecoveryRunner;
 use SymSvel\Tooling\Installation\DocumentStorageProvisioner;
 use SymSvel\Tooling\Installation\TechnicalMaintenanceState;
@@ -160,6 +161,11 @@ final class ProjectionRecoveryQualificationTest extends TestCase
                 }
             }
 
+            $verify=new CommandTester(new SymSvelProjectionVerifyCommand($journal,$translator,'fr'));
+            self::assertSame(1,$verify->execute([]));
+            self::assertStringContainsString($translator->trans('documents.cli.projection_verify_failure',[],'documents_recovery_cli','fr'),$verify->getDisplay());
+            self::assertSame('publishing',$journal->find($id)['state']);
+            self::assertFileExists($root.'/public/'.$ready->document->storageKey);
             $command=new CommandTester(new SymSvelDocumentRecoveryCommand($backend,$root,$db,$translator,'fr',projectionExposure:$exposure));
             $status=new CommandTester(new SymSvelDocumentRecoveryStatusCommand($backend,$root,$db,$translator,'fr',projectionExposure:$exposure));
             self::assertSame(0,$status->execute(['kind'=>'content-projection','--limit'=>'1']));
@@ -192,6 +198,15 @@ final class ProjectionRecoveryQualificationTest extends TestCase
             self::assertStringContainsString($translator->trans('documents.cli.success',[],'documents_recovery_cli','en'),$command->getDisplay());
             self::assertNull($journal->find($abandoned));
             self::assertNull($documents->findDeletion($abandoned));
+            self::assertFileExists($root.'/private/'.$original->storageKey);
+            // The other reservations were never claimed. Explicitly cancel
+            // under the fixture's exclusive maintenance context, not verify.
+            foreach ($journal->attemptsForContent($content) as $attempt) {
+                $db->transactional(fn () => $journal->cancelUnusedReservationInTransaction($attempt['id']));
+            }
+            self::assertSame(0,$verify->execute(['--locale'=>'de']),$verify->getDisplay());
+            self::assertStringContainsString($translator->trans('documents.cli.projection_verify_success',[],'documents_recovery_cli','en'),$verify->getDisplay());
+            self::assertSame([],$journal->attemptsForContent($content));
             self::assertFileExists($root.'/private/'.$original->storageKey);
             self::assertFileDoesNotExist($workspace.'/.symsvel/maintenance.json');
         } finally {
