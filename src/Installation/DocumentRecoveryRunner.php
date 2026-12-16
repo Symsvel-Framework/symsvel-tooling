@@ -7,6 +7,15 @@ namespace SymSvel\Tooling\Installation;
 use Doctrine\DBAL\Connection;
 use SymSvel\Module\Contents\Editorial\EditorialDocuments;
 use SymSvel\Module\Contents\Persistence\ContentRepository;
+use SymSvel\Module\Contents\Publication\ContentExposure;
+use SymSvel\Module\Contents\Publication\EditorialImageDestinations;
+use SymSvel\Module\Contents\Publication\EditorialImageProjectionJournal;
+use SymSvel\Module\Contents\Publication\EditorialImageProjectionRecovery;
+use SymSvel\Module\Contents\Publication\EditorialPublicationLock;
+use SymSvel\Module\Documents\Image\ImagePublicProjectionService;
+use SymSvel\Module\Documents\Persistence\ImageGenerationRepository;
+use SymSvel\Module\Documents\Persistence\ImagePublicProjectionRepository;
+use SymSvel\Module\Documents\Recovery\ImagePublicProjectionRecovery;
 use SymSvel\Module\Documents\DocumentService;
 use SymSvel\Module\Documents\Storage\StorageUrlResolver;
 use SymSvel\Module\Users\Recovery\UserAvatarRecovery;
@@ -21,6 +30,13 @@ use SymSvel\Module\Documents\Storage\LocalStorageOperator;
  */
 final class DocumentRecoveryRunner
 {
+    public const PROJECTION_ACTIONS = [
+        'recover-content-projection',
+        'stage-abandoned-content-projection',
+        'resume-content-projection-withdrawal',
+        'acknowledge-missing-content-projection',
+    ];
+
     public function __construct(
         private readonly TechnicalMaintenanceState $maintenance = new TechnicalMaintenanceState(),
         private readonly DocumentStorageProvisioner $provisioner = new DocumentStorageProvisioner(),
@@ -42,6 +58,7 @@ final class DocumentRecoveryRunner
         bool $volumeConfirmed,
         bool $absenceConfirmed = false,
         int $timeoutSeconds = 120,
+        ?ContentExposure $projectionExposure = null,
     ): void {
         if (PHP_SAPI !== 'cli' || !$writersStopped) {
             throw new \DomainException('documents.recovery.writers_not_confirmed');
@@ -49,11 +66,11 @@ final class DocumentRecoveryRunner
         if (!$volumeConfirmed) {
             throw new \DomainException('documents.recovery.volume_not_confirmed');
         }
-        if (!in_array($action, ['recover-creation', 'discard-missing-creation', 'resume-deletion', 'acknowledge-missing-deletion', 'abandon-avatar', 'cleanup-avatar', 'cleanup-content-image'], true)
+        if (!in_array($action, ['recover-creation', 'discard-missing-creation', 'resume-deletion', 'acknowledge-missing-deletion', 'abandon-avatar', 'cleanup-avatar', 'cleanup-content-image', ...self::PROJECTION_ACTIONS], true)
             || 1 !== preg_match('/\A[0-9a-f]{32}\z/D', $id)) {
             throw new \InvalidArgumentException('documents.recovery.invalid_action');
         }
-        $needsAbsence = in_array($action, ['discard-missing-creation', 'acknowledge-missing-deletion'], true);
+        $needsAbsence = in_array($action, ['discard-missing-creation', 'acknowledge-missing-deletion', 'acknowledge-missing-content-projection'], true);
         if ($needsAbsence && !$absenceConfirmed) {
             throw new \DomainException('documents.recovery.absence_not_confirmed');
         }
@@ -66,6 +83,8 @@ final class DocumentRecoveryRunner
         }
         $contents = $action === 'cleanup-content-image';
         if ($contents) self::assertContentsRecoveryAvailable();
+        $projection = in_array($action,self::PROJECTION_ACTIONS,true);
+        if ($projection) self::assertProjectionRecoveryAvailable($projectionExposure);
         $canonical = realpath($backend);
         if (false === $canonical || is_link($backend) || !is_dir($canonical) || 'backend' !== basename($canonical)) {
             throw new \RuntimeException('documents.provision.invalid_backend');
@@ -79,9 +98,19 @@ final class DocumentRecoveryRunner
             }
         }
 
-        $this->maintenance->withQuiescedRequests(dirname($canonical), $writersStopped, function () use ($canonical, $configuredRoot, $connection, $action, $id, $avatar, $contents, $absenceConfirmed): void {
+        $this->maintenance->withQuiescedRequests(dirname($canonical), $writersStopped, function () use ($canonical, $configuredRoot, $connection, $action, $id, $avatar, $contents, $absenceConfirmed, $projection, $projectionExposure): void {
             // Validate and probe the exact volume only once exclusion is held.
             $root = $this->provisioner->qualifyExisting($canonical, $configuredRoot);
+            if ($projection) {
+                [, $recovery] = self::projectionServices($connection,$root,$projectionExposure);
+                match ($action) {
+                    'recover-content-projection' => $recovery->recoverAuthorizedCreation($id),
+                    'stage-abandoned-content-projection' => $recovery->stageAbandonedCreation($id),
+                    'resume-content-projection-withdrawal' => $recovery->resumeWithdrawal($id),
+                    'acknowledge-missing-content-projection' => $recovery->resumeWithdrawal($id,true),
+                };
+                return;
+            }
             if ($contents) {
                 self::contentsRecovery($connection, $root)->resumeImagePurge($id, $absenceConfirmed);
                 return;
@@ -102,6 +131,46 @@ final class DocumentRecoveryRunner
                 'acknowledge-missing-deletion' => $recovery->acknowledgeConfirmedMissingDeletion($id),
             };
         }, $timeoutSeconds);
+    }
+
+    /** A real, current project exposure service is required, not a synthetic catalogue. */
+    public static function assertProjectionRecoveryAvailable(?ContentExposure $exposure): void
+    {
+        if ($exposure===null || !class_exists(EditorialImageProjectionRecovery::class)
+            || !class_exists(EditorialImageProjectionJournal::class) || !class_exists(EditorialPublicationLock::class)
+            || !class_exists(ImagePublicProjectionRecovery::class) || !class_exists(ImagePublicProjectionService::class)
+            || !class_exists(ImagePublicProjectionRepository::class) || !class_exists(ImageGenerationRepository::class)
+            || !method_exists(EditorialImageProjectionJournal::class,'attemptIds')
+            || !method_exists(EditorialImageProjectionRecovery::class,'stageAbandonedCreation')) {
+            throw new \DomainException('contents.documents.module_unavailable');
+        }
+    }
+
+    /**
+     * @internal Compose business-owned recovery primitives on the actual
+     * project's connection and verified root. No worker, writes or probe here.
+     * The supplied ContentExposure must come from that same project/container.
+     *
+     * @return array{EditorialImageProjectionJournal,EditorialImageProjectionRecovery}
+     */
+    public static function projectionServices(Connection $connection,string $root,?ContentExposure $exposure): array
+    {
+        self::assertProjectionRecoveryAvailable($exposure);
+        $documents=new DocumentRepository($connection);
+        $storage=new LocalStorageOperator($root);
+        $integrity=new DocumentRecovery($documents,$storage);
+        $contents=new ContentRepository($connection);
+        $editorial=new EditorialDocuments($connection,$contents,
+            new DocumentService($documents,$storage,new StorageUrlResolver('https://recovery.invalid')),$integrity);
+        $generations=new ImageGenerationRepository($connection);
+        $native=new ImagePublicProjectionRepository($connection);
+        $journal=new EditorialImageProjectionJournal($connection,
+            new EditorialImageDestinations($exposure,$contents,$editorial,$generations),$generations,$native,$documents);
+        return [$journal,new EditorialImageProjectionRecovery(
+            $connection,new EditorialPublicationLock($root),$journal,
+            new ImagePublicProjectionRecovery($documents,$native,$integrity),$documents,
+            new ImagePublicProjectionService($documents,$generations,$native,$storage),
+        )];
     }
 
     /** Refuse old optional module versions rather than calling an absent method. */

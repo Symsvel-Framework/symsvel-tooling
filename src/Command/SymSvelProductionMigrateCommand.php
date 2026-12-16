@@ -66,6 +66,11 @@ final class SymSvelProductionMigrateCommand extends Command
                     if (is_file($this->backend.'/vendor/symsvel-framework/module-languages/back/src/LanguagesBundle.php')) {
                         $run('symsvel:languages:translations:sync');
                     }
+                    // Metadata verification before clearing the existing
+                    // production migration journal; no writes to the volume.
+                    if (is_file($this->backend.'/vendor/symsvel-framework/module-contents/back/src/Publication/EditorialImageProjectionJournal.php')) {
+                        $run('symsvel:documents:projections:verify');
+                    }
                 },
                 (bool) $input->getOption('verified-db'),
             );
