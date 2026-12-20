@@ -53,8 +53,6 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -180,7 +178,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: Symsvel-Framework/symsvel-module-contents
-          ref: 1691bd492abea1eea1f70a919096e80d11a98362
+          ref: ba19a3389d7aebceef5c92826493281b68ede3d8
           path: .symcontents-projections-ci
           persist-credentials: false
       - name: Qualify native projection recovery commands
@@ -285,7 +283,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
