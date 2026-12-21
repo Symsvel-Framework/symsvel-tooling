@@ -115,7 +115,7 @@ final class ProjectionRecoveryQualificationTest extends TestCase
             $image=imagecreatetruecolor(3840,960);
             imagepng($image,$file);
             unset($image);
-            $upload=$editorial->upload($content,'fr',new UploadedFile($file,'source.png','image/png',UPLOAD_ERR_OK,true));
+            $upload=DatabaseFixture::legacyImage($db,$editorial,$content,'fr',new UploadedFile($file,'source.png','image/png',UPLOAD_ERR_OK,true));
             $original=$editorial->ownedDocument($content,'fr',$upload);
             self::assertNotNull($original);
             $service=new ImageGenerationService($documents,$storage,

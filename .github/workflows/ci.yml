@@ -178,7 +178,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: Symsvel-Framework/symsvel-module-contents
-          ref: ba19a3389d7aebceef5c92826493281b68ede3d8
+          ref: d3a31c6f77dfd9eba1003e8072b209d92f3155e8
           path: .symcontents-projections-ci
           persist-credentials: false
       - name: Qualify native projection recovery commands
