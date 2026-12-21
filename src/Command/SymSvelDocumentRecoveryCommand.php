@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Command;
 
 use Doctrine\DBAL\Connection;
+use SymSvel\Module\Contents\Publication\ContentExposure;
 use SymSvel\Tooling\Installation\DocumentRecoveryRunner;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -28,6 +29,7 @@ final class SymSvelDocumentRecoveryCommand extends Command
         TranslatorInterface $translator,
         #[Autowire('%kernel.default_locale%')] private readonly string $locale = 'en',
         private readonly DocumentRecoveryRunner $runner = new DocumentRecoveryRunner(),
+        private readonly ?ContentExposure $projectionExposure = null,
     ) {
         $this->messages = new DocumentRecoveryMessages($translator);
         parent::__construct();
@@ -62,6 +64,7 @@ final class SymSvelDocumentRecoveryCommand extends Command
                 (bool) $input->getOption('writers-stopped'),
                 (bool) $input->getOption('volume-confirmed'),
                 (bool) $input->getOption('absence-confirmed'),
+                projectionExposure: $this->projectionExposure,
             );
             $output->writeln(OutputFormatter::escape($this->messages->message('success', $locale)));
             return Command::SUCCESS;

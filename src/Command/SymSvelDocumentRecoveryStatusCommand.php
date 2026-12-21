@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Command;
 
 use Doctrine\DBAL\Connection;
+use SymSvel\Module\Contents\Publication\ContentExposure;
 use SymSvel\Module\Documents\Persistence\DocumentRepository;
 use SymSvel\Module\Documents\Recovery\DocumentRecovery;
 use SymSvel\Module\Documents\Storage\LocalStorageOperator;
@@ -33,6 +34,7 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
         TranslatorInterface $translator,
         #[Autowire('%kernel.default_locale%')] private readonly string $locale = 'en',
         private readonly DocumentStorageProvisioner $provisioner = new DocumentStorageProvisioner(),
+        private readonly ?ContentExposure $projectionExposure = null,
     ) {
         $this->messages = new DocumentRecoveryMessages($translator);
         parent::__construct();
@@ -61,10 +63,13 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
             $id = $input->getArgument('id');
             $limit = $input->getOption('limit');
             $after = $input->getOption('after');
-            if (!in_array($kind, ['creation', 'deletion', 'avatar', 'content-image'], true)
+            if (!in_array($kind, ['creation', 'deletion', 'avatar', 'content-image', 'content-projection'], true)
                 || (null !== $id && (null !== $limit || null !== $after || 1 !== preg_match('/\A[0-9a-f]{32}\z/D', $id)))
                 || (null !== $after && 1 !== preg_match('/\A[0-9a-f]{32}\z/D', $after))
                 || (null !== $limit && 1 !== preg_match('/\A(?:[1-9][0-9]{0,2}|1000)\z/D', (string) $limit))) {
+                throw new \InvalidArgumentException('documents.lifecycle.invalid_recovery_query');
+            }
+            if ($kind === 'content-projection' && $limit!==null && (int)$limit>100) {
                 throw new \InvalidArgumentException('documents.lifecycle.invalid_recovery_query');
             }
             if ($kind === 'avatar' && !class_exists(UserAvatarRecovery::class)) {
@@ -82,6 +87,40 @@ final class SymSvelDocumentRecoveryStatusCommand extends Command
             }
             $repository = new DocumentRepository($this->connection);
             $write($this->messages->message('status_advisory', $locale));
+            if ($kind==='content-projection') {
+                DocumentRecoveryRunner::assertProjectionRecoveryAvailable($this->projectionExposure);
+                [$journal,$recovery]=DocumentRecoveryRunner::projectionServices($this->connection,
+                    $this->provisioner->existingRoot($this->backend,$this->storageRoot),$this->projectionExposure);
+                if ($id===null) {
+                    $size=(int)($limit??100);
+                    $ids=$journal->attemptIds($size,$after);
+                    if ($ids===[]) $write($this->messages->message('status_empty',$locale));
+                    foreach ($ids as $entry) $write($entry);
+                    if (count($ids)===$size) $write($this->messages->message('status_next',$locale).' --after='.end($ids));
+                    return Command::SUCCESS;
+                }
+                $report=$recovery->inspect($id);
+                if ($report===null) {
+                    $write($id.': '.$this->messages->message('status_not_found',$locale));
+                    return Command::SUCCESS;
+                }
+                $write($id.': '.$this->messages->message('projection_phase_'.$report['attempt']['state'],$locale));
+                $write($this->messages->message('projection_destinations',$locale).': '.count($report['destinations']));
+                if ($report['native']!==null) {
+                    $native=$report['native'];
+                    $write($this->messages->message('projection_native_'.$native['state'],$locale));
+                    $write($this->messages->message('projection_key',$locale).': '.$native['projection']->document->storageKey);
+                    $write($this->messages->message('projection_source',$locale).': '.$this->messages->message('status_'.$native['source']->value,$locale));
+                    $write($this->messages->message('projection_public',$locale).': '.$this->messages->message('status_'.$native['public']->value,$locale));
+                } elseif ($report['withdrawal']!==null) {
+                    $intent=$repository->findDeletion($id) ?? throw new \DomainException('contents.documents.recovery_conflict');
+                    $write($this->messages->message('projection_key',$locale).': '.$intent->storageKey);
+                    $write($this->messages->message('projection_public',$locale).': '.$this->messages->message('status_'.$report['withdrawal']->value,$locale));
+                } else {
+                    $write($this->messages->message('projection_no_native',$locale));
+                }
+                return Command::SUCCESS;
+            }
             if (null === $id) {
                 // Metadata listing remains usable even with unmounted storage.
                 // No probe, no filesystem mutation, no maintenance transition.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SymSvel\Tooling\Command;
 
 use Doctrine\DBAL\Connection;
+use SymSvel\Module\Contents\Publication\EditorialImageProjectionJournal;
 use SymSvel\Tooling\Installation\TechnicalMaintenanceState;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -25,6 +26,7 @@ final class SymSvelProductionVerifyCommand extends Command
         #[Autowire(service: 'kernel')] private readonly HttpKernelInterface $kernel,
         private readonly Connection $connection,
         private readonly TechnicalMaintenanceState $maintenance = new TechnicalMaintenanceState(),
+        private readonly ?EditorialImageProjectionJournal $projectionJournal = null,
     ) {
         parent::__construct();
     }
@@ -62,6 +64,14 @@ final class SymSvelProductionVerifyCommand extends Command
                 || ($state && $response->headers->get('X-SymSvel-Maintenance-Mode') !== 'functional')
                 || (!$state && $response->headers->has('X-SymSvel-Maintenance-Mode'))) {
                 throw new \RuntimeException('Kernel maintenance contract not confirmed.');
+            }
+            // Recheck the new runtime's exact authority before the native
+            // supervisor releases maintenance. Refuse missing wiring too.
+            if (class_exists(EditorialImageProjectionJournal::class)) {
+                if ($this->projectionJournal===null || !method_exists($this->projectionJournal,'assertMaintenanceConsistent')) {
+                    throw new \RuntimeException('contents.documents.module_unavailable');
+                }
+                $this->projectionJournal->assertMaintenanceConsistent();
             }
             $this->maintenance->assertActiveRevision($workspace, $revision);
             $output->writeln('<info>Production kernel and database verified; technical maintenance remains active.</info>');

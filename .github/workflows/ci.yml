@@ -56,7 +56,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pgsql, intl, sodium
+          extensions: pdo_sqlite, pdo_pgsql, pdo_mysql, pgsql, intl, sodium, gd, exif, pcntl, posix
           tools: composer:v2
           coverage: none
       - name: Install PostgreSQL 17 and MySQL/MariaDB clients
@@ -173,6 +173,20 @@ jobs:
         run: |
           composer --working-dir=.symdocuments-recovery-ci install --no-interaction --prefer-dist --no-progress
           php tests/Fixtures/qualify-document-recovery.php .symdocuments-recovery-ci .symusers-recovery-ci .symcontents-recovery-ci
+
+      - name: Checkout qualified public projection lifecycle
+        uses: actions/checkout@v5
+        with:
+          repository: Symsvel-Framework/symsvel-module-contents
+          ref: d3a31c6f77dfd9eba1003e8072b209d92f3155e8
+          path: .symcontents-projections-ci
+          persist-credentials: false
+      - name: Qualify native projection recovery commands
+        env:
+          SYMSVEL_TOOLING_PROJECTION_CONTENTS: ${{ github.workspace }}/.symcontents-projections-ci
+        run: |
+          composer --working-dir=.symcontents-projections-ci install --no-interaction --prefer-dist --no-progress
+          .symcontents-projections-ci/vendor/bin/phpunit --no-configuration --bootstrap .symcontents-projections-ci/vendor/autoload.php tests/Fixtures/ProjectionRecoveryQualificationTest.php
 
   documentation-navigation:
     if: github.event_name != 'schedule'

@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace SymSvel\Tooling;
 
 use SymSvel\Module\Documents\DocumentsBundle;
+use SymSvel\Module\Contents\Publication\ContentExposure;
+use SymSvel\Module\Contents\Publication\EditorialImageProjectionJournal;
+use SymSvel\Tooling\Command\SymSvelProjectionVerifyCommand;
+use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use SymSvel\Tooling\Command\SymSvelDocumentRecoveryCommand;
 use SymSvel\Tooling\Command\SymSvelDocumentRecoveryStatusCommand;
 use SymSvel\Tooling\Command\SymSvelInstallCommand;
@@ -78,6 +83,16 @@ final class SymSvelToolingBundle extends AbstractBundle
                 ->set(SymSvelDocumentRecoveryStatusCommand::class)
                 ->autowire()
                 ->autoconfigure();
+            foreach ([SymSvelDocumentRecoveryCommand::class,SymSvelDocumentRecoveryStatusCommand::class] as $command) {
+                $builder->getDefinition($command)->setArgument('$projectionExposure',
+                    new Reference(ContentExposure::class,ContainerInterface::NULL_ON_INVALID_REFERENCE));
+            }
+        }
+        // Old/absent Contents versions must not acquire a new requirement.
+        // The maintenance command exists only with the native metadata gate.
+        if (class_exists(EditorialImageProjectionJournal::class)
+            && method_exists(EditorialImageProjectionJournal::class,'assertMaintenanceConsistent')) {
+            $container->services()->set(SymSvelProjectionVerifyCommand::class)->autowire()->autoconfigure();
         }
         $container->services()
             ->set(ComposerDocumentationAssembler::class)
@@ -215,5 +230,7 @@ final class SymSvelToolingBundle extends AbstractBundle
             ->set(SymSvelComponentUpdateCommand::class)
             ->autowire()
             ->autoconfigure();
+        $builder->getDefinition(SymSvelProductionVerifyCommand::class)
+            ->setArgument('$projectionJournal',new Reference(EditorialImageProjectionJournal::class,ContainerInterface::NULL_ON_INVALID_REFERENCE));
     }
 }
