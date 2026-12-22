@@ -299,6 +299,11 @@ final class ComposerTransactionRunner
             if ($databaseUrl !== null && is_file($backend.'/vendor/symsvel-framework/module-languages/back/src/LanguagesBundle.php')) {
                 $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:languages:translations:sync', '--no-interaction'], $backend, $progress, $databaseProcessEnv);
             }
+            // No physical projection reconciliation inside the SQL rollback
+            // window. Check the installed (new) module against its journal.
+            if ($databaseUrl !== null && is_file($backend.'/vendor/symsvel-framework/module-contents/back/src/Publication/EditorialImageProjectionJournal.php')) {
+                $this->execute([PhpCliExecutableResolver::resolve(), 'bin/console', 'symsvel:documents:projections:verify', '--no-interaction'], $backend, $progress, $databaseProcessEnv);
+            }
             $this->removeCompiledMigrations($backend, $removedVersions);
             if ($interfaceUpdates !== null) {
                 $changedScopes = $detector->changedScopes(dirname($backend), $initialInventory, $detector->readInventory($backend));

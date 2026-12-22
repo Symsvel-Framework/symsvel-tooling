@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // Explicit standalone CI fixture using actual optional Documents sources.
-if ($argc !== 3 || getenv('GITHUB_ACTIONS') !== 'true') {
+if ($argc !== 4 || getenv('GITHUB_ACTIONS') !== 'true') {
     throw new RuntimeException('Run only with the isolated Documents CI checkout.');
 }
 $module = realpath($argv[1]);
@@ -17,6 +17,11 @@ if ($users === false || !is_file($users.'/back/src/Recovery/UserAvatarRecovery.p
     throw new RuntimeException('Users CI sources missing.');
 }
 $loader->addPsr4('SymSvel\\Module\\Users\\', $users.'/back/src');
+$contents = realpath($argv[3]);
+if ($contents === false || !is_file($contents.'/back/src/Editorial/EditorialDocuments.php')) {
+    throw new RuntimeException('Contents CI sources missing.');
+}
+$loader->addPsr4('SymSvel\\Module\\Contents\\', $contents.'/back/src');
 require_once $module.'/back/tests/Integration/DatabaseFixture.php';
 
 use SymSvel\Module\Documents\DocumentService;
@@ -320,7 +325,52 @@ try {
     check($relations->current(34)?->id === $other->id, 'Other account lost its avatar.');
     check(!file_exists($marker), 'Avatar recovery created persistent marker.');
 
-    echo "Real Documents and Users avatar recovery, Symfony Console, read-only status and FR/EN fallback qualified.\n";
+    // Real Contents schema on the same isolated connection, using its own migrations.
+    $beforeContents = $manager->introspectSchema();
+    $afterContents = clone $beforeContents;
+    foreach (glob($contents.'/Migration/Version*.php') as $path) {
+        require_once $path;
+        $class = 'DoctrineMigrations\\'.basename($path,'.php');
+        (new $class($connection,new \Psr\Log\NullLogger()))->up($afterContents);
+    }
+    foreach ($connection->getDatabasePlatform()->getAlterSchemaSQL($manager->createComparator()->compareSchemas($beforeContents,$afterContents)) as $sql) {
+        $connection->executeStatement($sql);
+    }
+    $editorial = DocumentRecoveryRunner::contentsRecovery($connection,$root);
+    $contentRepo = new \SymSvel\Module\Contents\Persistence\ContentRepository($connection);
+    $owner = $contentRepo->create('page');
+    $contentRepo->addLocale($owner,'fr','recovery-test');
+    $uploadImage = static function () use ($editorial,$owner,$workspace) {
+        $path = tempnam($workspace,'image-');
+        file_put_contents($path,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/l8AAAAASUVORK5CYII=',true));
+        try {
+            return $editorial->upload($owner,'fr',new \Symfony\Component\HttpFoundation\File\UploadedFile($path,'image.png','image/png',UPLOAD_ERR_OK,true));
+        } finally {unlink($path);}
+    };
+    $protected = $uploadImage();
+    $contentRepo->saveAndPublish($owner,'fr',0,'Title','Body',cover:$protected);
+    $trial = $uploadImage();
+    $document = $editorial->ownedDocument($owner,'fr',$trial);
+    $connection->update('symsvel_content_uploads',['document_id'=>null,'deleting_document_id'=>$document->id],['id'=>$trial]);
+    check($status->execute(['kind'=>'content-image','--limit'=>'1','--locale'=>'fr'])===0 && str_contains($status->getDisplay(),$trial),'Contents intent listing failed.');
+    check($status->execute(['kind'=>'content-image','id'=>$trial,'--locale'=>'fr'])===0 && str_contains($status->getDisplay(),$document->id),'Contents intent inspection failed.');
+    check($unmounted->execute(['kind'=>'content-image'])===1,'Contents listing accepted missing volume.');
+    check($unmounted->execute(['kind'=>'content-image','id'=>$trial])===1,'Contents inspection accepted missing volume.');
+    $options = ['action'=>'cleanup-content-image','id'=>$trial,'--writers-stopped'=>true,'--volume-confirmed'=>true,'--http-gate-confirmed'=>true,'--locale'=>'de'];
+    check($tester->execute(array_replace($options,['--writers-stopped'=>false]))===1,'Contents recovery accepted running writers.');
+    check($tester->execute($options)===0,'Contents image recovery failed.');
+    check($editorial->inspect($trial)===null && !$storage->exists(StorageSpace::PRIVATE,$document->storageKey),'Contents intent or bytes remained.');
+    check($editorial->ownedDocument($owner,'fr',$protected)!==null,'Protected image was altered.');
+    $missingImage=$uploadImage();$missingDocument=$editorial->ownedDocument($owner,'fr',$missingImage);
+    $connection->update('symsvel_content_uploads',['document_id'=>null,'deleting_document_id'=>$missingDocument->id],['id'=>$missingImage]);
+    $service->delete($missingDocument->id);
+    $options['id']=$missingImage;
+    check($tester->execute($options)===1,'Contents recovery inferred absence.');
+    $options['--absence-confirmed']=true;
+    check($tester->execute($options)===0 && $editorial->inspect($missingImage)===null,'Confirmed Contents absence was not reconciled.');
+    check(!file_exists($marker),'Contents recovery changed persistent maintenance state.');
+
+    echo "Real Documents, Users and Contents recovery, Symfony Console, read-only status and FR/EN fallback qualified.\n";
 } finally {
     try {
         if ($connection !== null) {
@@ -331,7 +381,7 @@ try {
                 // Users fixture owns these tables. Drop the restrictive
                 // relation before either of its referenced parent tables.
                 $schema = $connection->createSchemaManager();
-                foreach (['symsvel_user_avatar_operations', 'symsvel_user_avatars', 'symsvel_users'] as $table) {
+                foreach (['symsvel_content_acceptances','symsvel_content_official_versions','symsvel_content_trash','symsvel_content_positions','symsvel_content_structure','symsvel_content_revision_covers','symsvel_content_revision_documents','symsvel_content_uploads','symsvel_content_exposure','symsvel_content_revisions','symsvel_content_locales','symsvel_contents','symsvel_user_avatar_operations', 'symsvel_user_avatars', 'symsvel_users'] as $table) {
                     if ($schema->tablesExist([$table])) {
                         $schema->dropTable($table);
                     }
