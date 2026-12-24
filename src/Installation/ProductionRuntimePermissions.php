@@ -107,7 +107,7 @@ final class ProductionRuntimePermissions
         }
     }
 
-    public static function text(string $key, ?string $locale = null): string
+    public static function text(string $key, ?string $locale = null, array $parameters = []): string
     {
         $language = $locale ?? (getenv('LC_ALL') ?: (getenv('LC_MESSAGES') ?: (getenv('LANG') ?: 'en')));
         $translator = new Translator(preg_match('/^fr(?:$|[_\-.@])/i', $language) ? 'fr' : 'en');
@@ -116,7 +116,7 @@ final class ProductionRuntimePermissions
         foreach (['en', 'fr'] as $lang) {
             $translator->addResource('array', require dirname(__DIR__, 2).'/translations/runtime_permissions.'.$lang.'.php', $lang);
         }
-        $translated = $translator->trans($key);
+        $translated = $translator->trans($key, $parameters);
         return $translated !== $key ? $translated : $translator->trans('runtime_permissions.failed');
     }
 

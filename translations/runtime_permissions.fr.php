@@ -11,4 +11,12 @@ return [
     'runtime_permissions.probe_failed' => 'Le compte PHP courant ne peut pas créer et publier des fichiers dans le cache ou les journaux.',
     'runtime_permissions.cleanup_failed' => 'Impossible de supprimer les fichiers de vérification des permissions runtime.',
     'runtime_permissions.failed' => 'Échec de préparation ou de vérification des permissions runtime.',
+    'runtime_permissions.choose_intro' => 'Choisissez le compte PHP réel de ce projet. Les processus détectés ne sont que des suggestions ; confirmez le compte configuré pour votre hôte virtuel.',
+    'runtime_permissions.choice_deployment' => '%number% — %account% (UID %uid%, compte de déploiement)',
+    'runtime_permissions.choice_fpm' => '%number% — %account% (UID %uid%, processus PHP-FPM détecté)',
+    'runtime_permissions.choice_manual' => 'm — Saisir un autre compte',
+    'runtime_permissions.choose_prompt' => 'Sélectionnez le compte PHP (numéro ou m, aucun choix par défaut) : ',
+    'runtime_permissions.manual_prompt' => 'Nom du compte PHP : ',
+    'runtime_permissions.selection_cancelled' => 'Aucun compte PHP valide sélectionné. Installation interrompue avant la compilation du cache ; relancez Composer pour confirmer un compte.',
+    'runtime_permissions.selected' => 'Compte PHP confirmé : %account%. Racines des permissions runtime préparées.',
 ];
