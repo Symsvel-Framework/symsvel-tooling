@@ -142,6 +142,19 @@ final class BackendNativeUpdater
                 $local[$path] = $hash;
             }
         }
+        // Back inventories only managed paths, unlike Svelte. Recognize a
+        // regular project-owned activated deployment workflow for planning.
+        $stub = '.github/workflows/deploy.yml.stub';
+        $active = '.github/workflows/deploy.yml';
+        if (isset($baseline['files'][$stub], $incoming[$stub]) && !isset($local[$stub])
+            && !isset($baseline['files'][$active]) && !isset($incoming[$active])
+            && !is_link($backend.'/'.$active) && is_file($backend.'/'.$active)) {
+            $hash = hash_file('sha256', $backend.'/'.$active);
+            if ($hash === false) {
+                throw WorkspaceDiagnostic::error('fingerprint_failed', ['%path%'=>$active]);
+            }
+            $local[$active] = $hash;
+        }
         $preflight = new ComponentUpdatePreflight();
         $plan = $preflight->inspect($baseline['files'], $incoming, $local);
         $preflight->assertSafe($plan);
