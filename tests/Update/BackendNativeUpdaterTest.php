@@ -253,6 +253,45 @@ final class BackendNativeUpdaterTest extends TestCase
         self::assertSame(trim($this->git($this->upstream, ['rev-parse', 'HEAD'])), $manifest->get('back')['revision']);
     }
 
+    public function testGlobalUpdateReissuesActivatedStubsWithoutChangingProjectWorkflows(): void
+    {
+        $remote = $this->interfaceRemote();
+        foreach (['bo', 'app', 'front'] as $scope) {
+            $this->installInterfaceFixture($scope);
+        }
+        $stub = '.github/workflows/deploy.yml.stub';
+        $active = '.github/workflows/deploy.yml';
+        $manifest = new ComponentManifest($this->backend);
+        foreach (['back', 'bo', 'app', 'front'] as $scope) {
+            $directory = $scope === 'back' ? $this->backend : $this->root.'/'.$scope;
+            mkdir($directory.'/.github/workflows', 0700, true);
+            file_put_contents($directory.'/'.$active, 'custom '.$scope);
+            $entry = $manifest->get($scope);
+            $manifest->set($scope, $entry['revision'], $entry['files'] + [$stub => hash('sha256', 'old template')], $entry['composer'] ?? null);
+        }
+        foreach ([$this->upstream, $remote] as $source) {
+            mkdir($source.'/.github/workflows', 0700, true);
+            file_put_contents($source.'/'.$stub, 'new template');
+            $this->git($source, ['add', '.']);
+            $this->git($source, ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-m', 'new template']);
+        }
+        $runner = new ComposerTransactionRunner(commandRunner: static function (array $command, string $cwd): void {
+            if ($command === ['npm', 'run', 'build']) {
+                file_put_contents($cwd.'/build/index.html', 'updated');
+            }
+        });
+        (new BackendNativeUpdater(new ComponentNativeSource([
+            'back' => $this->upstream, 'bo' => $remote, 'app' => $remote, 'front' => $remote,
+        ]), $runner))->updateWorkspace($this->backend);
+        foreach (['back', 'bo', 'app', 'front'] as $scope) {
+            $directory = $scope === 'back' ? $this->backend : $this->root.'/'.$scope;
+            self::assertSame('new template', file_get_contents($directory.'/'.$stub));
+            self::assertSame('custom '.$scope, file_get_contents($directory.'/'.$active));
+            self::assertSame(hash('sha256', 'new template'), $manifest->get($scope)['files'][$stub]);
+            self::assertArrayNotHasKey($active, $manifest->get($scope)['files']);
+        }
+    }
+
     public function testGlobalUpdateStillResolvesComposerWhenNativeVersionsAreCurrent(): void
     {
         $runner = new ComposerTransactionRunner(commandRunner: static function (): void {});
