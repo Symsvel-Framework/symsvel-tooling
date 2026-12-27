@@ -38,6 +38,17 @@ final class ComponentFilePlanner
             if ($new === $old) {
                 continue;
             }
+            // The documented activation renames this inert template to a
+            // project-owned workflow. Re-offer only the changed template;
+            // the active workflow (possibly customized) is never an operation
+            // of this exception.
+            if ($path === '.github/workflows/deploy.yml.stub' && $current === null && $new !== null
+                && isset($local['.github/workflows/deploy.yml'])
+                && !isset($baseline['.github/workflows/deploy.yml'])
+                && !isset($incoming['.github/workflows/deploy.yml'])) {
+                $result['add'][] = $path;
+                continue;
+            }
             if ($current !== $old) {
                 // An already-applied upstream change (including deletion) is
                 // idempotent. Every other concurrent edit requires a decision.
